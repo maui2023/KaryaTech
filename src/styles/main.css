@@ -1101,6 +1101,35 @@ pre code {
    NiceAdmin-style Admin Panel (.na-*)
    ========================================================= */
 
+[hidden] {
+  display: none !important;
+}
+
+.kt-login-flag-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+
+.kt-login-flag-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid var(--border-color);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kt-login-flag-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 .na-shell {
   --na-header-height: 60px;
   --na-sidebar-width: 268px;
@@ -1514,6 +1543,137 @@ pre code {
   gap: 0.75rem;
   font-size: 0.82rem;
   color: var(--text-secondary);
+}
+
+.na-donut-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.na-donut-svg {
+  width: 148px;
+  height: 148px;
+  flex-shrink: 0;
+}
+
+.na-donut-bg,
+.na-donut-seg-primary,
+.na-donut-seg-success {
+  fill: none;
+  stroke-width: 16;
+}
+
+.na-donut-bg {
+  stroke: rgba(108, 117, 125, 0.16);
+}
+
+.na-donut-seg-primary {
+  stroke: #4154f1;
+}
+
+.na-donut-seg-success {
+  stroke: #2eca6a;
+}
+
+.na-donut-total {
+  font-size: 1.45rem;
+  font-weight: 700;
+  fill: var(--na-heading);
+}
+
+.na-donut-sub {
+  font-size: 0.72rem;
+  fill: var(--text-secondary);
+}
+
+.na-donut-legend {
+  flex: 1;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.na-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.88rem;
+}
+
+.na-legend-item strong {
+  margin-left: auto;
+  color: var(--na-heading);
+}
+
+.na-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.na-dot-primary {
+  background: #4154f1;
+}
+
+.na-dot-success {
+  background: #2eca6a;
+}
+
+.na-dot-warning {
+  background: #ff771d;
+}
+
+.na-dot-info {
+  background: #0dcaf0;
+}
+
+.na-chart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.na-chart-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.na-chart-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.86rem;
+}
+
+.na-chart-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(108, 117, 125, 0.16);
+  overflow: hidden;
+}
+
+.na-chart-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.na-fill-primary {
+  background: #4154f1;
+}
+
+.na-fill-success {
+  background: #2eca6a;
+}
+
+.na-fill-warning {
+  background: #ff771d;
 }
 
 @media (max-width: 1199px) {

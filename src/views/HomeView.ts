@@ -4,6 +4,7 @@ import {
   type AdminUser,
   type AppMetadata,
   type AudienceSubmission,
+  type GoogleSheetIntegration,
   type GuidelineItem,
   type KaryaTechDatabaseState,
   type ParticipantSubmission,
@@ -13,28 +14,28 @@ import {
 import {
   type AdminUnlockResult,
   type VaultAvailability,
-  type VaultSourcePreference,
 } from '../services/SqliteService';
 
 export interface CryptoDemoHandlers {
   onEncryptTest: (plaintext: string, passphrase: string) => Promise<string>;
 }
 
-export type AdminSection = 'dashboard' | 'users' | 'site-info' | 'term' | 'admins';
+export type AdminSection =
+  | 'dashboard'
+  | 'users'
+  | 'site-info'
+  | 'term'
+  | 'admins'
+  | 'settings';
 
 export interface AdminLoginHandlers {
   onUnlockLogin: (params: {
     username: string;
     password: string;
-    dbPassphrase: string;
-    source: VaultSourcePreference;
-    uploadedVaultBytes: Uint8Array | null;
   }) => Promise<AdminUnlockResult>;
   onInitializeVault: (params: {
     username: string;
-    displayName: string;
     password: string;
-    dbPassphrase: string;
   }) => Promise<AdminUnlockResult>;
 }
 
@@ -61,12 +62,32 @@ export interface AdminHandlers {
   onChangeDbPassphrase: (currentPassphrase: string, newPassphrase: string) => Promise<void>;
   onExportEncrypted: (passphrase: string) => Promise<string>;
   onImportEncrypted: (rawPayload: string, passphrase: string) => Promise<void>;
+  onSaveGoogleSheetIntegration: (
+    next: Omit<GoogleSheetIntegration, 'last_synced_at'>
+  ) => Promise<void>;
+  onSyncGoogleSheets: () => Promise<{ addedParticipants: number; addedAudience: number }>;
   onClearLocalVault: () => Promise<void>;
 }
 
 type ThemeMode = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'karyatech-theme';
+
+const MALAYSIA_FLAG_SVG = `
+  <svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <rect width="28" height="28" fill="#ffffff" />
+    <rect y="0" width="28" height="2" fill="#cc0001" />
+    <rect y="4" width="28" height="2" fill="#cc0001" />
+    <rect y="8" width="28" height="2" fill="#cc0001" />
+    <rect y="12" width="28" height="2" fill="#cc0001" />
+    <rect y="16" width="28" height="2" fill="#cc0001" />
+    <rect y="20" width="28" height="2" fill="#cc0001" />
+    <rect y="24" width="28" height="2" fill="#cc0001" />
+    <rect x="0" y="0" width="15" height="16" fill="#010066" />
+    <path d="M7.6 3.5a4.6 4.6 0 1 0 0 9 3.7 3.7 0 1 1 0-9z" fill="#ffcc00" />
+    <polygon points="10.4,5.1 10.9,6.7 12.2,5.6 11.4,7.1 13.0,7.2 11.5,8.0 12.6,9.2 11.0,8.7 11.1,10.3 10.1,9.0 9.1,10.3 9.2,8.7 7.6,9.2 8.7,8.0 7.2,7.2 8.8,7.1 8.0,5.6 9.3,6.7" fill="#ffcc00" />
+  </svg>
+`;
 
 const MOON_ICON_SVG = `
   <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -187,6 +208,17 @@ const ADMIN_NAV_ITEMS: readonly AdminNavItemConfig[] = [
     iconSvg: `
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         <path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2m3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2"/>
+      </svg>
+    `,
+  },
+  {
+    section: 'settings',
+    label: 'Settings',
+    breadcrumb: 'Settings & Vault',
+    iconSvg: `
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M8 4.754a3.246 3.246 0 1 0 0 6.492 3.246 3.246 0 0 0 0-6.492M5.754 8a2.246 2.246 0 1 1 4.492 0 2.246 2.246 0 0 1-4.492 0"/>
+        <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 0 1-1.255.52l-.292-.16c-1.64-.892-3.433.902-2.54 2.541l.159.292a.873.873 0 0 1-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 0 1 .52 1.255l-.16.292c-.892 1.64.901 3.434 2.541 2.54l.292-.159a.873.873 0 0 1 1.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 0 1 1.255-.52l.292.16c1.64.893 3.434-.902 2.54-2.541l-.159-.292a.873.873 0 0 1 .52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 0 1-.52-1.255l.16-.292c.893-1.64-.902-3.433-2.541-2.54l-.292.159a.873.873 0 0 1-1.255-.52zm-2.633.283c.246-.835 1.428-.835 1.674 0l.094.319a1.873 1.873 0 0 0 2.693 1.115l.291-.16c.764-.415 1.6.42 1.184 1.185l-.159.292a1.873 1.873 0 0 0 1.116 2.692l.318.094c.835.246.835 1.428 0 1.674l-.319.094a1.873 1.873 0 0 0-1.115 2.693l.16.291c.415.764-.42 1.6-1.185 1.184l-.291-.159a1.873 1.873 0 0 0-2.693 1.116l-.094.318c-.246.835-1.428.835-1.674 0l-.094-.319a1.873 1.873 0 0 0-2.692-1.115l-.292.16c-.764.415-1.6-.42-1.184-1.185l.159-.291A1.873 1.873 0 0 0 1.945 8.93l-.319-.094c-.835-.246-.835-1.428 0-1.674l.319-.094A1.873 1.873 0 0 0 3.06 4.377l-.16-.292c-.415-.764.42-1.6 1.185-1.184l.292.159a1.873 1.873 0 0 0 2.692-1.115z"/>
       </svg>
     `,
   },
@@ -630,7 +662,7 @@ export class HomeView {
   }
 
   /**
-   * Render Admin Login & Encrypted Vault Unlock page at #/admin when locked.
+   * Render clean 2-input Admin Login page at #/admin when locked.
    */
   public renderAdminLogin(
     metadata: AppMetadata,
@@ -638,104 +670,44 @@ export class HomeView {
     handlers: AdminLoginHandlers
   ): void {
     const hasAnyVault = availability.hasLocalVault || availability.hasServerVault;
-    const defaultSource: VaultSourcePreference = availability.hasLocalVault
-      ? 'local'
-      : availability.hasServerVault
-        ? 'server'
-        : 'upload';
 
     const content = `
-      <section class="section-block" style="max-width: 540px; margin: 2rem auto;">
+      <section class="section-block" style="max-width: 420px; margin: 2.5rem auto;">
         <article class="card">
-          <div class="card-header">
-            <span>Akses Terenkripsi AES-256-GCM</span>
-            <span class="badge badge-primary">SQLite3 Vault</span>
-          </div>
-          <div class="card-body">
-            ${
-              hasAnyVault
-                ? `
-              <h1 style="font-size: 1.5rem; margin-bottom: 0.4rem;">Buka Kunci &amp; Log Masuk Admin</h1>
-              <p class="page-subtitle" style="margin-bottom: 1.25rem;">
-                Pangkalan data SQLite3 disulitkan sepenuhnya (<code>karyatech.sqlite.enc</code>). Masukkan kunci dekripsi pangkalan data dan akaun admin yang didaftarkan di dalam jadual <code>admins</code>.
-              </p>
+          <div class="card-body" style="padding: 2rem 1.75rem;">
+            <div class="kt-login-flag-wrap">
+              <div class="kt-login-flag-logo" title="Malaysia">
+                ${MALAYSIA_FLAG_SVG}
+              </div>
+            </div>
 
-              <form id="admin-login-form" class="kt-form">
-                <label class="kt-field kt-field-full">
-                  <span>Sumber Fail Vault Terenkripsi</span>
-                  <select name="source" id="admin-vault-source">
-                    ${availability.hasLocalVault ? '<option value="local"' + (defaultSource === 'local' ? ' selected' : '') + '>Vault Terenkripsi Pelayar (Simpanan Tempatan)</option>' : ''}
-                    ${availability.hasServerVault ? '<option value="server"' + (defaultSource === 'server' ? ' selected' : '') + '>Fail Vault Server (./database/karyatech.sqlite.enc)</option>' : ''}
-                    <option value="upload">Muat Naik Fail (.sqlite.enc) Dari Peranti</option>
-                  </select>
-                </label>
-
-                <label class="kt-field kt-field-full" id="admin-vault-file-wrap" hidden>
-                  <span>Pilih Fail Vault (.sqlite.enc)</span>
-                  <input type="file" id="admin-vault-file" accept=".enc,.sqlite.enc" />
-                </label>
-
-                <label class="kt-field kt-field-full">
-                  <span>Kunci Dekripsi Pangkalan Data (Database Key) *</span>
-                  <input type="password" name="dbPassphrase" required autocomplete="off" placeholder="Masukkan kunci AES-256-GCM..." />
-                </label>
-
-                <label class="kt-field kt-field-full">
-                  <span>Nama Pengguna Admin (jadual admins) *</span>
-                  <input type="text" name="username" required autocomplete="username" placeholder="cth: admin" />
-                </label>
-
-                <label class="kt-field kt-field-full">
-                  <span>Kata Laluan Admin *</span>
-                  <input type="password" name="password" required autocomplete="current-password" placeholder="Masukkan kata laluan akaun admin..." />
-                </label>
-
-                <div id="admin-login-error" class="kt-form-result" style="border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.1); margin-bottom: 1rem;" hidden></div>
-                <div class="btn-group-row">
-                  <button type="submit" class="btn btn-primary" style="flex: 1;">Dekripsi &amp; Log Masuk</button>
-                  <button type="button" id="toggle-init-vault-btn" class="btn btn-outline-secondary">Cipta Vault Baharu</button>
-                </div>
-              </form>
-            `
-                : `
-              <h1 style="font-size: 1.5rem; margin-bottom: 0.4rem;">Persediaan Awal Vault Admin</h1>
-              <p class="page-subtitle" style="margin-bottom: 1.25rem;">
-                Tiada fail <code>karyatech.sqlite.enc</code> ditemui. Cipta pangkalan data SQLite3 terenkripsi pertama dan akaun <code>superadmin</code> terus ke dalam jadual <code>admins</code> (kata laluan di-hash PBKDF2-SHA256).
-              </p>
-            `
-            }
-
-            <form id="admin-init-form" class="kt-form" ${hasAnyVault ? 'hidden' : ''}>
+            <h1 style="font-size: 1.45rem; text-align: center; margin-bottom: 0.35rem;">
+              ${hasAnyVault ? 'Log Masuk Admin' : 'Persediaan Admin'}
+            </h1>
+            <p class="page-subtitle" style="text-align: center; margin-bottom: 1.5rem;">
               ${
                 hasAnyVault
-                  ? `
-                <div class="alert alert-warning" style="margin-bottom: 1rem;">
-                  Tindakan ini akan mencipta pangkalan data baharu dalam pelayar ini. Muat turun fail <code>karyatech.sqlite.enc</code> selepas siap dan simpan di <code>database/karyatech.sqlite.enc</code>.
-                </div>
-              `
-                  : ''
+                  ? 'Masukkan nama pengguna dan kata laluan anda.'
+                  : 'Cipta akaun admin pertama untuk mula menggunakan panel.'
               }
+            </p>
+
+            <form id="admin-login-form" class="kt-form">
               <label class="kt-field kt-field-full">
-                <span>Nama Pengguna Admin Pertama *</span>
-                <input type="text" name="username" required placeholder="cth: admin" />
+                <span>Nama Pengguna</span>
+                <input type="text" name="username" required autocomplete="username" placeholder="Nama pengguna" />
               </label>
+
               <label class="kt-field kt-field-full">
-                <span>Nama Paparan</span>
-                <input type="text" name="displayName" placeholder="cth: Ketua Admin KaryaTech" />
+                <span>Kata Laluan</span>
+                <input type="password" name="password" required ${hasAnyVault ? 'autocomplete="current-password"' : 'minlength="8" autocomplete="new-password"'} placeholder="••••••••" />
               </label>
-              <label class="kt-field kt-field-full">
-                <span>Kata Laluan Admin (min. 8 aksara) *</span>
-                <input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="••••••••" />
-              </label>
-              <label class="kt-field kt-field-full">
-                <span>Kunci Enkripsi Fail Database (min. 8 aksara) *</span>
-                <input type="password" name="dbPassphrase" required minlength="8" autocomplete="new-password" placeholder="Kunci rahsia untuk karyatech.sqlite.enc" />
-              </label>
-              <div id="admin-init-error" class="kt-form-result" style="border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.1); margin-bottom: 1rem;" hidden></div>
-              <div class="btn-group-row">
-                <button type="submit" class="btn btn-primary" style="flex: 1;">Cipta Database Terenkripsi &amp; Masuk</button>
-                ${hasAnyVault ? '<button type="button" id="cancel-init-vault-btn" class="btn btn-outline-secondary">Kembali ke Log Masuk</button>' : ''}
-              </div>
+
+              <div id="admin-login-error" class="kt-form-result" style="border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.1); margin-bottom: 1rem;" hidden></div>
+
+              <button type="submit" class="btn btn-primary" style="width: 100%;">
+                ${hasAnyVault ? 'Log Masuk' : 'Cipta Akaun &amp; Log Masuk'}
+              </button>
             </form>
           </div>
         </article>
@@ -746,78 +718,25 @@ export class HomeView {
     this.renderShell(metadata, '/admin', content);
 
     const loginForm = document.querySelector<HTMLFormElement>('#admin-login-form');
-    const initForm = document.querySelector<HTMLFormElement>('#admin-init-form');
-    const sourceSelect = document.querySelector<HTMLSelectElement>('#admin-vault-source');
-    const fileWrap = document.querySelector<HTMLElement>('#admin-vault-file-wrap');
-    const fileInput = document.querySelector<HTMLInputElement>('#admin-vault-file');
     const loginError = document.querySelector<HTMLElement>('#admin-login-error');
-    const initError = document.querySelector<HTMLElement>('#admin-init-error');
-
-    const syncSourceUi = (): void => {
-      if (fileWrap && sourceSelect) {
-        fileWrap.hidden = sourceSelect.value !== 'upload';
-      }
-    };
-    sourceSelect?.addEventListener('change', syncSourceUi);
-    syncSourceUi();
-
-    document.querySelector('#toggle-init-vault-btn')?.addEventListener('click', () => {
-      if (loginForm) loginForm.hidden = true;
-      if (initForm) initForm.hidden = false;
-    });
-
-    document.querySelector('#cancel-init-vault-btn')?.addEventListener('click', () => {
-      if (initForm) initForm.hidden = true;
-      if (loginForm) loginForm.hidden = false;
-    });
 
     if (loginForm && loginError) {
       loginForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         loginError.hidden = true;
         const raw = Object.fromEntries(new FormData(loginForm).entries());
-        const source = (String(raw.source ?? defaultSource) as VaultSourcePreference);
-        let uploadedVaultBytes: Uint8Array | null = null;
-
-        if (source === 'upload') {
-          const file = fileInput?.files?.[0];
-          if (!file) {
-            loginError.hidden = false;
-            loginError.textContent = 'Sila pilih fail .sqlite.enc daripada peranti anda.';
-            return;
-          }
-          uploadedVaultBytes = new Uint8Array(await file.arrayBuffer());
-        }
-
-        const result = await handlers.onUnlockLogin({
+        const credentials = {
           username: String(raw.username ?? ''),
           password: String(raw.password ?? ''),
-          dbPassphrase: String(raw.dbPassphrase ?? ''),
-          source,
-          uploadedVaultBytes,
-        });
+        };
+
+        const result = hasAnyVault
+          ? await handlers.onUnlockLogin(credentials)
+          : await handlers.onInitializeVault(credentials);
 
         if (!result.ok) {
           loginError.hidden = false;
-          loginError.textContent = result.error ?? 'Pengesahan gagal.';
-        }
-      });
-    }
-
-    if (initForm && initError) {
-      initForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        initError.hidden = true;
-        const raw = Object.fromEntries(new FormData(initForm).entries());
-        const result = await handlers.onInitializeVault({
-          username: String(raw.username ?? ''),
-          displayName: String(raw.displayName ?? ''),
-          password: String(raw.password ?? ''),
-          dbPassphrase: String(raw.dbPassphrase ?? ''),
-        });
-        if (!result.ok) {
-          initError.hidden = false;
-          initError.textContent = result.error ?? 'Gagal mencipta vault terenkripsi.';
+          loginError.textContent = result.error ?? 'Nama pengguna atau kata laluan tidak sah.';
         }
       });
     }
@@ -1003,10 +922,13 @@ export class HomeView {
         pageRoot.innerHTML = pageHeader + this.buildAdminAdminsHtml(dbState, currentAdmin);
         this.bindAdminAdminsEvents(dbState, currentAdmin, handlers);
         break;
+      case 'settings':
+        pageRoot.innerHTML = pageHeader + this.buildAdminSettingsHtml(dbState);
+        this.bindAdminSettingsEvents(handlers);
+        break;
       case 'dashboard':
       default:
         pageRoot.innerHTML = pageHeader + this.buildAdminDashboardHtml(dbState, currentAdmin);
-        this.bindAdminDashboardEvents(handlers);
         break;
     }
   }
@@ -1066,11 +988,49 @@ export class HomeView {
     dbState: KaryaTechDatabaseState,
     currentAdmin: AdminUser
   ): string {
-    const recentParticipants = dbState.participants.slice(0, 5);
-    const recentAudience = dbState.audience.slice(0, 5);
+    const totalParticipants = dbState.participants.length;
+    const totalAudience = dbState.audience.length;
+    const totalRegistrations = totalParticipants + totalAudience;
+
+    const categoryCounts = this.countByField(
+      dbState.participants.map((p) => p.category || 'Lain-lain'),
+      ['Software', 'AI & Automasi', 'Hardware', 'IoT', 'Lain-lain IT']
+    );
+    const statusCounts = this.countByField(
+      dbState.participants.map((p) => p.status || 'Lain-lain'),
+      ['MVP Berfungsi', 'Idea / Prototaip', 'Sudah Ada Pengguna']
+    );
+    const backgroundCounts = this.countByField(
+      dbState.audience.map((a) => a.background || 'Lain-lain'),
+      [
+        'Peminat Teknologi',
+        'Developer / Vibe Coder',
+        'Pelajar',
+        'Usahawan',
+        'Pelabur / Pemain Industri',
+      ]
+    );
+
+    const makakamiYes = dbState.participants.filter((p) =>
+      p.makakami.toLowerCase().startsWith('ya')
+    ).length;
+    const moscYes = dbState.participants.filter((p) =>
+      p.mosc.toLowerCase().startsWith('ya')
+    ).length;
+    const jerungYes = dbState.participants.filter((p) =>
+      p.investor.toLowerCase().startsWith('ya') || p.investor.toLowerCase().includes('bincang')
+    ).length;
+
+    const participantRatio =
+      totalRegistrations > 0 ? Math.round((totalParticipants / totalRegistrations) * 100) : 50;
+    const circumference = 2 * Math.PI * 52;
+    const participantArc =
+      totalRegistrations > 0 ? (totalParticipants / totalRegistrations) * circumference : 0;
+    const audienceArc =
+      totalRegistrations > 0 ? (totalAudience / totalRegistrations) * circumference : 0;
 
     return `
-      <section class="na-stat-grid" aria-label="Statistik Admin">
+      <section class="na-stat-grid" aria-label="Statistik Nombor Admin">
         <a class="na-stat-card na-stat-link" href="#/admin/users">
           <div class="na-stat-icon na-icon-primary">
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -1079,7 +1039,7 @@ export class HomeView {
           </div>
           <div>
             <div class="na-stat-label">Peserta Produk <span>| Berdaftar</span></div>
-            <div class="na-stat-value">${dbState.participants.length}</div>
+            <div class="na-stat-value">${totalParticipants}</div>
           </div>
         </a>
 
@@ -1091,7 +1051,7 @@ export class HomeView {
           </div>
           <div>
             <div class="na-stat-label">Peminat &amp; Penonton <span>| Hadir</span></div>
-            <div class="na-stat-value">${dbState.audience.length}</div>
+            <div class="na-stat-value">${totalAudience}</div>
           </div>
         </a>
 
@@ -1116,7 +1076,7 @@ export class HomeView {
           </div>
           <div>
             <div class="na-stat-label">Akaun Admin DB <span>| ${this.escapeHtml(currentAdmin.username)}</span></div>
-            <div class="na-stat-value">${dbState.admins.length} Admin</div>
+            <div class="na-stat-value">${dbState.admins.length}</div>
           </div>
         </a>
       </section>
@@ -1124,83 +1084,153 @@ export class HomeView {
       <div class="na-grid-2">
         <article class="card na-card">
           <div class="card-header">
-            <span>Peserta Produk Terkini</span>
-            <a class="btn btn-outline-secondary btn-sm" href="#/admin/users">Lihat Semua</a>
+            <span>Graf Komposisi Pendaftaran</span>
+            <span class="badge badge-primary">${totalRegistrations} Jumlah</span>
           </div>
           <div class="card-body">
-            ${
-              recentParticipants.length === 0
-                ? '<p class="card-text">Belum ada pendaftaran peserta buat masa ini.</p>'
-                : `
-              <div class="kt-table-wrap">
-                <table class="kt-table">
-                  <thead>
-                    <tr>
-                      <th>Nama</th>
-                      <th>Produk</th>
-                      <th>Negeri</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${recentParticipants
-                      .map(
-                        (p) => `
-                      <tr>
-                        <td><strong>${this.escapeHtml(p.full_name)}</strong></td>
-                        <td>${this.escapeHtml(p.product_name)} <small class="na-muted">(${this.escapeHtml(p.category)})</small></td>
-                        <td><span class="badge badge-primary">${this.escapeHtml(p.state)}</span></td>
-                      </tr>
-                    `
-                      )
-                      .join('')}
-                  </tbody>
-                </table>
+            <div class="na-donut-wrap">
+              <svg class="na-donut-svg" viewBox="0 0 140 140" role="img" aria-label="Carta donat nisbah peserta dan penonton">
+                <circle class="na-donut-bg" cx="70" cy="70" r="52" />
+                ${
+                  totalRegistrations > 0
+                    ? `
+                  <circle
+                    class="na-donut-seg-primary"
+                    cx="70"
+                    cy="70"
+                    r="52"
+                    stroke-dasharray="${participantArc.toFixed(2)} ${circumference.toFixed(2)}"
+                    transform="rotate(-90 70 70)"
+                  />
+                  <circle
+                    class="na-donut-seg-success"
+                    cx="70"
+                    cy="70"
+                    r="52"
+                    stroke-dasharray="${audienceArc.toFixed(2)} ${circumference.toFixed(2)}"
+                    stroke-dashoffset="${(-participantArc).toFixed(2)}"
+                    transform="rotate(-90 70 70)"
+                  />
+                `
+                    : ''
+                }
+                <text x="70" y="67" text-anchor="middle" class="na-donut-total">${totalRegistrations}</text>
+                <text x="70" y="84" text-anchor="middle" class="na-donut-sub">Jumlah</text>
+              </svg>
+
+              <div class="na-donut-legend">
+                <div class="na-legend-item">
+                  <span class="na-legend-dot na-dot-primary"></span>
+                  <span>Peserta Produk</span>
+                  <strong>${totalParticipants} (${totalRegistrations > 0 ? participantRatio : 0}%)</strong>
+                </div>
+                <div class="na-legend-item">
+                  <span class="na-legend-dot na-dot-success"></span>
+                  <span>Peminat &amp; Penonton</span>
+                  <strong>${totalAudience} (${totalRegistrations > 0 ? 100 - participantRatio : 0}%)</strong>
+                </div>
+                <div class="na-legend-item">
+                  <span class="na-legend-dot na-dot-warning"></span>
+                  <span>Terma &amp; Garis Panduan</span>
+                  <strong>${dbState.guidelines.length}</strong>
+                </div>
+                <div class="na-legend-item">
+                  <span class="na-legend-dot na-dot-info"></span>
+                  <span>Akaun Admin Aktif</span>
+                  <strong>${dbState.admins.filter((a) => a.is_active).length}</strong>
+                </div>
               </div>
-            `
-            }
+            </div>
           </div>
         </article>
 
         <article class="card na-card">
           <div class="card-header">
-            <span>Penonton Terkini</span>
-            <a class="btn btn-outline-secondary btn-sm" href="#/admin/users">Lihat Semua</a>
+            <span>Graf Kategori Produk Peserta</span>
+            <span class="badge badge-primary">${totalParticipants} Produk</span>
           </div>
           <div class="card-body">
-            ${
-              recentAudience.length === 0
-                ? '<p class="card-text">Belum ada pendaftaran penonton buat masa ini.</p>'
-                : `
-              <div class="kt-table-wrap">
-                <table class="kt-table">
-                  <thead>
-                    <tr>
-                      <th>Nama</th>
-                      <th>Latar Belakang</th>
-                      <th>Tujuan</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${recentAudience
-                      .map(
-                        (a) => `
-                      <tr>
-                        <td><strong>${this.escapeHtml(a.full_name)}</strong></td>
-                        <td>${this.escapeHtml(a.background)}</td>
-                        <td><small>${this.escapeHtml(a.purpose)}</small></td>
-                      </tr>
-                    `
-                      )
-                      .join('')}
-                  </tbody>
-                </table>
-              </div>
-            `
-            }
+            ${this.renderBarChartHtml(categoryCounts, totalParticipants, 'primary')}
+          </div>
+        </article>
+
+        <article class="card na-card">
+          <div class="card-header">
+            <span>Graf Laluan Strategik &amp; Status Produk</span>
+            <span class="badge badge-primary">MakaKami &middot; MOSC &middot; Jerung</span>
+          </div>
+          <div class="card-body">
+            ${this.renderBarChartHtml(
+              [
+                { label: 'Berminat MakaKami', count: makakamiYes },
+                { label: 'Open Source (MOSC)', count: moscYes },
+                { label: 'Terbuka Pelabur (Jerung)', count: jerungYes },
+                ...statusCounts,
+              ],
+              Math.max(totalParticipants, 1),
+              'warning'
+            )}
+          </div>
+        </article>
+
+        <article class="card na-card">
+          <div class="card-header">
+            <span>Graf Latar Belakang Penonton</span>
+            <span class="badge badge-primary">${totalAudience} Penonton</span>
+          </div>
+          <div class="card-body">
+            ${this.renderBarChartHtml(backgroundCounts, totalAudience, 'success')}
           </div>
         </article>
       </div>
+    `;
+  }
 
+  private countByField(
+    values: string[],
+    preferredOrder: readonly string[]
+  ): Array<{ label: string; count: number }> {
+    const counts = new Map<string, number>();
+    for (const key of preferredOrder) {
+      counts.set(key, 0);
+    }
+    for (const raw of values) {
+      const label = raw.trim() || 'Lain-lain';
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([label, count]) => ({ label, count }));
+  }
+
+  private renderBarChartHtml(
+    items: Array<{ label: string; count: number }>,
+    denominator: number,
+    tone: 'primary' | 'success' | 'warning'
+  ): string {
+    const safeTotal = Math.max(denominator, 1);
+    return `
+      <div class="na-chart-list">
+        ${items
+          .map((item) => {
+            const pct = denominator > 0 ? Math.round((item.count / safeTotal) * 100) : 0;
+            return `
+              <div class="na-chart-row">
+                <div class="na-chart-meta">
+                  <span>${this.escapeHtml(item.label)}</span>
+                  <strong>${item.count} <small class="na-muted">(${pct}%)</small></strong>
+                </div>
+                <div class="na-chart-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+                  <div class="na-chart-fill na-fill-${tone}" style="width: ${pct}%;"></div>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
+  private buildAdminSettingsHtml(dbState: KaryaTechDatabaseState): string {
+    return `
       <article class="card na-card">
         <div class="card-header">
           <span>Fail Vault SQLite3 Terenkripsi (<code>karyatech.sqlite.enc</code>)</span>
@@ -1233,6 +1263,42 @@ export class HomeView {
 
       <article class="card na-card">
         <div class="card-header">
+          <span>Sambungan Google Sheets (Disimpan Dalam SQLite Terenkripsi)</span>
+          <span class="badge badge-primary">Code.gs &middot; Encrypted Config</span>
+        </div>
+        <div class="card-body">
+          <p class="card-text" style="margin-bottom: 1rem;">
+            Pautan Google Sheet, URL Google Apps Script, dan Token Sync Admin disimpan di dalam jadual <code>integrations</code> dalam <code>karyatech.sqlite.enc</code>. Pelawat awam hanya menghantar data melalui endpoint <code>POST</code> (write-only), manakala Admin menggunakan token di bawah untuk menarik data masuk ke SQLite.
+          </p>
+          <form id="admin-gsheet-form" class="kt-form">
+            <label class="kt-field kt-field-full">
+              <span>Pautan Google Sheet (Rujukan Admin Sahaja)</span>
+              <input type="url" name="sheet_url" value="${this.escapeHtml(dbState.integrations.sheet_url)}" placeholder="https://docs.google.com/spreadsheets/d/..." />
+            </label>
+            <div class="kt-form-grid">
+              <label class="kt-field">
+                <span>URL Web App Google Apps Script (<code>/exec</code>)</span>
+                <input type="url" name="apps_script_url" value="${this.escapeHtml(dbState.integrations.apps_script_url)}" placeholder="https://script.google.com/macros/s/.../exec" />
+              </label>
+              <label class="kt-field">
+                <span>Token Sync Admin (<code>ADMIN_SYNC_TOKEN</code>)</span>
+                <input type="password" name="admin_sync_token" value="${this.escapeHtml(dbState.integrations.admin_sync_token)}" placeholder="Token rahsia yang ditetapkan dalam Code.gs" />
+              </label>
+            </div>
+            <p class="page-subtitle" style="margin-bottom: 1rem;">
+              <strong>Sync Terakhir:</strong> ${this.escapeHtml(dbState.integrations.last_synced_at || 'Belum pernah disegerakkan')}
+            </p>
+            <div class="btn-group-row" style="margin-bottom: 1rem;">
+              <button type="submit" class="btn btn-primary">Simpan Tetapan Google Sheets</button>
+              <button type="button" id="admin-gsheet-sync-btn" class="btn btn-outline-secondary">Tarik / Sync Data Dari Google Sheets</button>
+            </div>
+            <div id="admin-gsheet-status" class="kt-form-result" hidden></div>
+          </form>
+        </div>
+      </article>
+
+      <article class="card na-card">
+        <div class="card-header">
           <span>Sandaran JSON Terenkripsi (AES-GCM)</span>
           <span class="badge badge-primary">Zero Plaintext</span>
         </div>
@@ -1257,11 +1323,13 @@ export class HomeView {
     `;
   }
 
-  private bindAdminDashboardEvents(handlers: AdminHandlers): void {
+  private bindAdminSettingsEvents(handlers: AdminHandlers): void {
     const passInput = document.querySelector<HTMLInputElement>('#admin-crypto-pass');
     const cryptoOutput = document.querySelector<HTMLTextAreaElement>('#admin-crypto-output');
     const cryptoStatus = document.querySelector<HTMLElement>('#admin-crypto-status');
     const vaultStatus = document.querySelector<HTMLElement>('#admin-vault-status');
+    const gsheetForm = document.querySelector<HTMLFormElement>('#admin-gsheet-form');
+    const gsheetStatus = document.querySelector<HTMLElement>('#admin-gsheet-status');
 
     const showCryptoStatus = (msg: string): void => {
       if (cryptoStatus) {
@@ -1273,6 +1341,12 @@ export class HomeView {
       if (vaultStatus) {
         vaultStatus.hidden = false;
         vaultStatus.textContent = msg;
+      }
+    };
+    const showGsheetStatus = (msg: string): void => {
+      if (gsheetStatus) {
+        gsheetStatus.hidden = false;
+        gsheetStatus.textContent = msg;
       }
     };
 
@@ -1309,6 +1383,39 @@ export class HomeView {
         showVaultStatus('Fail vault terenkripsi berjaya didekripsi dan dimuatkan!');
       } catch {
         showVaultStatus('Gagal membuka vault: kunci dekripsi salah atau format fail tidak sah.');
+      }
+    });
+
+    gsheetForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const raw = Object.fromEntries(new FormData(gsheetForm).entries());
+      try {
+        await handlers.onSaveGoogleSheetIntegration({
+          sheet_url: String(raw.sheet_url ?? ''),
+          apps_script_url: String(raw.apps_script_url ?? ''),
+          admin_sync_token: String(raw.admin_sync_token ?? ''),
+        });
+        showGsheetStatus(
+          'Tetapan Google Sheets berjaya disimpan ke dalam jadual integrations (SQLite terenkripsi)!'
+        );
+      } catch (err) {
+        showGsheetStatus(
+          `Gagal menyimpan tetapan: ${err instanceof Error ? err.message : 'Ralat'}`
+        );
+      }
+    });
+
+    document.querySelector('#admin-gsheet-sync-btn')?.addEventListener('click', async () => {
+      showGsheetStatus('Sedang menarik rekod daripada Google Sheets...');
+      try {
+        const result = await handlers.onSyncGoogleSheets();
+        showGsheetStatus(
+          `Sync selesai! ${result.addedParticipants} peserta baharu dan ${result.addedAudience} penonton baharu ditambah ke SQLite terenkripsi.`
+        );
+      } catch (err) {
+        showGsheetStatus(
+          `Ralat sync Google Sheets: ${err instanceof Error ? err.message : 'Gagal'}`
+        );
       }
     });
 
@@ -1441,21 +1548,21 @@ export class HomeView {
 
         <article class="card na-card">
           <div class="card-header">
-            <span>Tukar Kunci Enkripsi Fail Database</span>
+            <span>Tukar Kata Laluan Akaun Anda</span>
             <span class="badge badge-warning">AES-256-GCM</span>
           </div>
           <div class="card-body">
             <form id="admin-change-dbkey-form" class="kt-form">
               <label class="kt-field kt-field-full">
-                <span>Kunci Enkripsi Semasa *</span>
-                <input type="password" name="currentPassphrase" required autocomplete="off" placeholder="Masukkan kunci semasa..." />
+                <span>Kata Laluan Semasa *</span>
+                <input type="password" name="currentPassphrase" required autocomplete="current-password" placeholder="Masukkan kata laluan semasa..." />
               </label>
               <label class="kt-field kt-field-full">
-                <span>Kunci Enkripsi Baharu (min. 8 aksara) *</span>
-                <input type="password" name="newPassphrase" required minlength="8" autocomplete="new-password" placeholder="Masukkan kunci baharu..." />
+                <span>Kata Laluan Baharu (min. 8 aksara) *</span>
+                <input type="password" name="newPassphrase" required minlength="8" autocomplete="new-password" placeholder="Masukkan kata laluan baharu..." />
               </label>
               <div id="admin-change-dbkey-result" class="kt-form-result" hidden></div>
-              <button type="submit" class="btn btn-primary">Kemas Kini Kunci Enkripsi Database</button>
+              <button type="submit" class="btn btn-primary">Kemas Kini Kata Laluan &amp; Kunci Vault</button>
             </form>
           </div>
         </article>

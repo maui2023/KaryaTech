@@ -155,10 +155,18 @@ export interface AdminUser {
   updated_at: string;
 }
 
+export interface GoogleSheetIntegration {
+  sheet_url: string;
+  apps_script_url: string;
+  admin_sync_token: string;
+  last_synced_at: string;
+}
+
 export interface KaryaTechDatabaseState {
   siteInfo: SiteInfo;
   guidelines: GuidelineItem[];
   participants: ParticipantSubmission[];
   audience: AudienceSubmission[];
   admins: AdminUser[];
+  integrations: GoogleSheetIntegration;
 }

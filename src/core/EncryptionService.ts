@@ -14,11 +14,27 @@ export interface PasswordHashRecord {
   kdfIterations: number;
 }
 
+export interface VaultKeySlot {
+  usernameHash: string;
+  wrapSalt: string;
+  iterations: number;
+  wrapIv: string;
+  wrappedDek: string;
+}
+
+interface Ktenc02Header {
+  v: 2;
+  iv: string;
+  slots: VaultKeySlot[];
+}
+
 const PBKDF2_ITERATIONS = 150_000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
+const DEK_BYTES = 32;
 const PASSWORD_HASH_BITS = 256;
 const VAULT_MAGIC = new Uint8Array([0x4b, 0x54, 0x45, 0x4e, 0x43, 0x30, 0x31, 0x00]); // "KTENC01\0"
+const VAULT_V2_MAGIC = new Uint8Array([0x4b, 0x54, 0x45, 0x4e, 0x43, 0x30, 0x32, 0x00]); // "KTENC02\0"
 const VAULT_HEADER_BYTES = VAULT_MAGIC.length + 4 + SALT_BYTES + IV_BYTES; // 40 bytes
 
 /**
@@ -205,6 +221,185 @@ export class EncryptionService {
   ): Promise<Uint8Array> {
     const vault = this.fromBase64(base64Vault);
     return this.decryptBinaryVault(vault, passphrase);
+  }
+
+  public generateRandomDek(): Uint8Array {
+    this.assertSupported();
+    return globalThis.crypto.getRandomValues(new Uint8Array(DEK_BYTES));
+  }
+
+  public isV2Vault(vault: Uint8Array): boolean {
+    if (vault.length < VAULT_V2_MAGIC.length + 4) {
+      return false;
+    }
+    for (let i = 0; i < VAULT_V2_MAGIC.length; i += 1) {
+      if (vault[i] !== VAULT_V2_MAGIC[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  public async createKeySlotForAdmin(
+    username: string,
+    password: string,
+    dek: Uint8Array,
+    iterations: number = PBKDF2_ITERATIONS
+  ): Promise<VaultKeySlot> {
+    this.assertSupported();
+    const wrapSaltBytes = globalThis.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+    const wrapIvBytes = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+    const wrapSalt = this.toHex(wrapSaltBytes);
+    const wrapIv = this.toHex(wrapIvBytes);
+    const usernameHash = await this.computeUsernameHash(username, wrapSalt);
+
+    const kek = await this.deriveKey(password, wrapSaltBytes, ['encrypt'], iterations);
+    const wrappedBuffer = await globalThis.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: wrapIvBytes },
+      kek,
+      new Uint8Array(dek).buffer
+    );
+
+    return {
+      usernameHash,
+      wrapSalt,
+      iterations,
+      wrapIv,
+      wrappedDek: this.toBase64(new Uint8Array(wrappedBuffer)),
+    };
+  }
+
+  public async encryptKeyringVault(
+    data: Uint8Array,
+    dek: Uint8Array,
+    slots: VaultKeySlot[]
+  ): Promise<Uint8Array> {
+    this.assertSupported();
+    if (slots.length === 0) {
+      throw new Error('Sekurang-kurangnya satu slot admin diperlukan.');
+    }
+
+    const dataIv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+    const headerPayload: Ktenc02Header = {
+      v: 2,
+      iv: this.toBase64(dataIv),
+      slots,
+    };
+    const headerJsonBytes = this.encoder.encode(JSON.stringify(headerPayload));
+    const prefix = new Uint8Array(VAULT_V2_MAGIC.length + 4 + headerJsonBytes.length);
+    prefix.set(VAULT_V2_MAGIC, 0);
+    new DataView(prefix.buffer).setUint32(VAULT_V2_MAGIC.length, headerJsonBytes.length, false);
+    prefix.set(headerJsonBytes, VAULT_V2_MAGIC.length + 4);
+
+    const dekKey = await globalThis.crypto.subtle.importKey(
+      'raw',
+      new Uint8Array(dek).buffer,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt']
+    );
+
+    const encrypted = await globalThis.crypto.subtle.encrypt(
+      {
+        name: 'AES-GCM',
+        iv: dataIv,
+        additionalData: prefix,
+      },
+      dekKey,
+      new Uint8Array(data).buffer
+    );
+
+    const cipherBytes = new Uint8Array(encrypted);
+    const vault = new Uint8Array(prefix.length + cipherBytes.length);
+    vault.set(prefix, 0);
+    vault.set(cipherBytes, prefix.length);
+    return vault;
+  }
+
+  public async decryptKeyringVaultWithCredentials(
+    vault: Uint8Array,
+    username: string,
+    password: string
+  ): Promise<{ sqliteBytes: Uint8Array; dek: Uint8Array }> {
+    this.assertSupported();
+    if (!this.isV2Vault(vault)) {
+      throw new Error('Format fail vault bukan KTENC02.');
+    }
+
+    const headerLen = new DataView(vault.buffer, vault.byteOffset, vault.byteLength).getUint32(
+      VAULT_V2_MAGIC.length,
+      false
+    );
+    const prefixLen = VAULT_V2_MAGIC.length + 4 + headerLen;
+    if (headerLen <= 0 || prefixLen >= vault.length) {
+      throw new Error('Header vault KTENC02 tidak sah.');
+    }
+
+    const prefix = vault.slice(0, prefixLen);
+    const headerJson = this.decoder.decode(
+      vault.slice(VAULT_V2_MAGIC.length + 4, prefixLen)
+    );
+    const parsed = JSON.parse(headerJson) as Ktenc02Header;
+    if (!parsed || parsed.v !== 2 || !Array.isArray(parsed.slots)) {
+      throw new Error('Struktur header KTENC02 tidak sah.');
+    }
+
+    for (const slot of parsed.slots) {
+      const expectedHash = await this.computeUsernameHash(username, slot.wrapSalt);
+      if (expectedHash !== slot.usernameHash) {
+        continue;
+      }
+
+      try {
+        const wrapSalt = this.fromHex(slot.wrapSalt);
+        const wrapIv = this.fromHex(slot.wrapIv);
+        const wrappedDek = this.fromBase64(slot.wrappedDek);
+        const kek = await this.deriveKey(
+          password,
+          wrapSalt,
+          ['decrypt'],
+          slot.iterations || PBKDF2_ITERATIONS
+        );
+        const dekBuffer = await globalThis.crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: wrapIv },
+          kek,
+          wrappedDek
+        );
+        const dek = new Uint8Array(dekBuffer);
+
+        const dekKey = await globalThis.crypto.subtle.importKey(
+          'raw',
+          new Uint8Array(dek).buffer,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['decrypt']
+        );
+        const dataIv = this.fromBase64(parsed.iv);
+        const ciphertext = vault.slice(prefixLen);
+        const plainBuffer = await globalThis.crypto.subtle.decrypt(
+          {
+            name: 'AES-GCM',
+            iv: dataIv,
+            additionalData: prefix,
+          },
+          dekKey,
+          ciphertext
+        );
+
+        return {
+          sqliteBytes: new Uint8Array(plainBuffer),
+          dek,
+        };
+      } catch {
+        // Continue checking remaining slots if any
+      }
+    }
+
+    throw new Error('Nama pengguna atau kata laluan tidak sah.');
+  }
+
+  public async computeUsernameHash(username: string, saltHex: string): Promise<string> {
+    return this.sha256Hex(`${saltHex}:${username.trim().toLowerCase()}`);
   }
 
   /**

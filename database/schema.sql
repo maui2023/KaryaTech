@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS admins (
   kdf_iterations INTEGER NOT NULL DEFAULT 150000,
   role TEXT NOT NULL DEFAULT 'superadmin',
   is_active INTEGER NOT NULL DEFAULT 1,
+  wrapped_dek TEXT NOT NULL DEFAULT '',
+  wrap_iv TEXT NOT NULL DEFAULT '',
+  wrap_salt TEXT NOT NULL DEFAULT '',
   last_login_at TEXT DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -57,3 +60,10 @@ CREATE TABLE IF NOT EXISTS audience (
   purpose TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS integrations (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+

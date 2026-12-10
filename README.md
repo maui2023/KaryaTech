@@ -25,9 +25,12 @@
 
 ```text
 laravel-git/
-├── .github/
-│   └── workflows/
-│       └── deploy.yml              # Automated build, encryption & GitHub Pages deployment
+├── database/
+│   └── schema.sql                  # SQLite3 schema (only encrypted karyatech.sqlite.enc is stored)
+├── scripts/
+│   ├── db-vault.mjs                # CLI to init, encrypt, decrypt, verify & manage admins
+│   └── google-apps-script/
+│       └── Code.gs                 # Google Sheets write-only intake + token-gated admin sync
 ├── public/
 │   ├── icons/
 │   │   ├── apple-touch-icon.png    # 180x180 iOS touch icon
@@ -88,8 +91,47 @@ VITE_MOBILE_NAV_MODE="bottom-nav"
 
 ## 🔐 Security & Secret Management
 
-1. **GitHub Secrets:** All sensitive keys (such as `SQLITE_ENCRYPTION_KEY`) are stored securely in **Settings → Secrets and variables → Actions**.
-2. **Environment Isolation:** SQLite3 encryption runs strictly inside the isolated GitHub Actions runner environment. Decryption keys are never exposed or bundled into public client-side assets hosted on GitHub Pages.
+1. **Encrypted SQLite3 Vault (`database/karyatech.sqlite.enc`):** Plaintext `.sqlite` files are never committed to Git or bundled into `dist/`. The database is encrypted at rest using **AES-256-GCM + PBKDF2-SHA256** (`KTENC01` binary format) and contains an `admins` table with salted PBKDF2-SHA256 password hashes (zero hardcoded passwords in frontend code).
+2. **CLI Vault Commands:**
+   ```bash
+   npm run db:init       # Create encrypted database/karyatech.sqlite.enc + first superadmin
+   npm run db:add-admin  # Add or update an admin account inside karyatech.sqlite.enc
+   npm run db:verify     # Verify decryption & row counts without writing plaintext to disk
+   npm run db:encrypt    # Encrypt a local .sqlite file into database/karyatech.sqlite.enc
+   npm run db:decrypt    # Decrypt temporarily to database/karyatech.sqlite (gitignored)
+   ```
+3. **CI Security Gate:** `.github/workflows/deploy.yml` rejects any build if plaintext `.sqlite`, `.sqlite3`, or `.db` files appear in the repository or `dist/`.
+
+---
+
+## 📊 Google Sheets Integration (`Code.gs`)
+
+Because GitHub Pages hosts static read-only files, public registration forms (`#/daftar-peserta` and `#/daftar-penonton`) can forward submissions to a **Google Sheet** via a **write-only** Google Apps Script Web App (`scripts/google-apps-script/Code.gs`), while the full Sheet URL and `ADMIN_SYNC_TOKEN` remain encrypted inside `database/karyatech.sqlite.enc` (`integrations` table) and are accessible only inside `#/admin/settings`.
+
+### Setup Steps
+
+1. **Create a Google Sheet** (you do not need to create tabs manually; `Code.gs` auto-creates `participants` and `audience` sheets with headers).
+2. **Open Apps Script:** In your Google Sheet, go to **Extensions → Apps Script** and paste the contents of `scripts/google-apps-script/Code.gs`.
+3. **Set `ADMIN_SYNC_TOKEN`:**
+   - Either run `setupAdminSyncToken()` once in the Apps Script editor, or go to **Project Settings → Script Properties** and add:
+     - Key: `ADMIN_SYNC_TOKEN`
+     - Value: a strong random secret token (keep it private!).
+4. **Deploy as Web App:**
+   - Click **Deploy → New deployment → Select type: Web app**.
+   - **Execute as:** `Me`
+   - **Who has access:** `Anyone` (only `doPost` accepts public writes; `doGet` blocks all callers without `ADMIN_SYNC_TOKEN`).
+   - Copy the generated **Web app URL** (`https://script.google.com/macros/s/.../exec`).
+5. **Configure Public Form Endpoint (GitHub Pages / Build Env):**
+   - Set `VITE_GOOGLE_SHEETS_WEBAPP_URL` in `.env` (for local builds) or in GitHub **Settings → Secrets and variables → Actions → Variables** (`VITE_GOOGLE_SHEETS_WEBAPP_URL`), and pass it into `npm run build` if deploying to GitHub Pages.
+   - Public visitors submitting `#/daftar-peserta` or `#/daftar-penonton` will now `POST` directly to Google Sheets without seeing any admin token or Sheet URL.
+6. **Configure Admin Sync Inside Encrypted SQLite (`#/admin/settings`):**
+   - Log in to `#/admin` and open **Settings**.
+   - Under **Sambungan Google Sheets**, enter:
+     - **Pautan Google Sheet** (private admin reference URL)
+     - **URL Web App Google Apps Script** (`/exec`)
+     - **Token Sync Admin** (`ADMIN_SYNC_TOKEN` from step 3)
+   - Click **Simpan Tetapan Google Sheets**, then click **Tarik / Sync Data Dari Google Sheets** whenever you want to pull new registrations into your encrypted SQLite database (`karyatech.sqlite.enc`).
+   - Download the updated `karyatech.sqlite.enc` from **Settings** if you want to commit the updated encrypted vault to `database/karyatech.sqlite.enc`.
 
 ---
 

@@ -1,6 +1,7 @@
 import { EncryptionService, type EncryptedPayload } from '../core/EncryptionService';
 import {
   type AudienceSubmission,
+  type GoogleSheetIntegration,
   type GuidelineItem,
   type KaryaTechDatabaseState,
   type ParticipantSubmission,
@@ -8,7 +9,6 @@ import {
 } from '../models/RecordModel';
 import {
   SqliteService,
-  type VaultSourcePreference,
 } from '../services/SqliteService';
 import { HomeView, type AdminSection } from '../views/HomeView';
 
@@ -89,6 +89,7 @@ export class HomeController {
       'site-info',
       'term',
       'admins',
+      'settings',
     ]);
     const activeSection: AdminSection = validSections.has(sectionParam)
       ? (sectionParam as AdminSection)
@@ -103,9 +104,6 @@ export class HomeController {
         onUnlockLogin: async (params: {
           username: string;
           password: string;
-          dbPassphrase: string;
-          source: VaultSourcePreference;
-          uploadedVaultBytes: Uint8Array | null;
         }) => {
           const result = await this.sqliteService.unlockAndAuthenticate(params);
           if (result.ok) {
@@ -115,9 +113,7 @@ export class HomeController {
         },
         onInitializeVault: async (params: {
           username: string;
-          displayName: string;
           password: string;
-          dbPassphrase: string;
         }) => {
           const result = await this.sqliteService.initializeNewEncryptedVault(params);
           if (result.ok) {
@@ -211,6 +207,15 @@ export class HomeController {
         const state = JSON.parse(decrypted) as KaryaTechDatabaseState;
         await this.sqliteService.restoreDatabaseState(state);
         await this.admin(activeSection);
+      },
+      onSaveGoogleSheetIntegration: async (
+        next: Omit<GoogleSheetIntegration, 'last_synced_at'>
+      ) => {
+        await this.sqliteService.saveGoogleSheetIntegration(next);
+      },
+      onSyncGoogleSheets: async () => {
+        const result = await this.sqliteService.syncFromGoogleSheets();
+        return result;
       },
       onClearLocalVault: async () => {
         await this.sqliteService.clearLocalEncryptedVault();

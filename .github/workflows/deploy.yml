@@ -40,6 +40,8 @@ jobs:
         run: npm ci
 
       - name: Typecheck & build Vite app
+        env:
+          VITE_GOOGLE_SHEETS_WEBAPP_URL: ${{ vars.VITE_GOOGLE_SHEETS_WEBAPP_URL }}
         run: npm run build
 
       - name: Verify no plaintext SQLite files in dist

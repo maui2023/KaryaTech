@@ -70,11 +70,20 @@ export default defineConfig(({ mode }) => {
     readEnvExampleValue('VITE_MOBILE_NAV_MODE') ??
     'bottom-nav';
 
+  const googleSheetsWebappUrl =
+    process.env.VITE_GOOGLE_SHEETS_WEBAPP_URL ??
+    env.VITE_GOOGLE_SHEETS_WEBAPP_URL ??
+    readEnvExampleValue('VITE_GOOGLE_SHEETS_WEBAPP_URL') ??
+    '';
+
   return {
     base,
     plugins: [encryptedSqliteVaultPlugin()],
     define: {
       'import.meta.env.VITE_MOBILE_NAV_MODE': JSON.stringify(mobileNavMode),
+      'import.meta.env.VITE_GOOGLE_SHEETS_WEBAPP_URL': JSON.stringify(
+        googleSheetsWebappUrl
+      ),
     },
     build: {
       outDir: 'dist',

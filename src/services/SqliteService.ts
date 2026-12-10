@@ -1,12 +1,13 @@
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
-import { EncryptionService } from '../core/EncryptionService';
+import { EncryptionService, type VaultKeySlot } from '../core/EncryptionService';
 import publicSeedData from '../data/karyatech-seed.json';
 import {
   type AdminUser,
   type AppMetadata,
   type AudienceSubmission,
   type DataMode,
+  type GoogleSheetIntegration,
   type GuidelineItem,
   type KaryaTechDatabaseState,
   type MobileNavMode,
@@ -34,6 +35,9 @@ CREATE TABLE IF NOT EXISTS admins (
   kdf_iterations INTEGER NOT NULL DEFAULT 150000,
   role TEXT NOT NULL DEFAULT 'superadmin',
   is_active INTEGER NOT NULL DEFAULT 1,
+  wrapped_dek TEXT NOT NULL DEFAULT '',
+  wrap_iv TEXT NOT NULL DEFAULT '',
+  wrap_salt TEXT NOT NULL DEFAULT '',
   last_login_at TEXT DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -79,6 +83,12 @@ CREATE TABLE IF NOT EXISTS audience (
   background TEXT NOT NULL,
   purpose TEXT NOT NULL,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS integrations (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 `;
 
@@ -196,6 +206,7 @@ export class SqliteService {
 
   private sqlStaticPromise: Promise<SqlJsStatic> | null = null;
   private db: Database | null = null;
+  private activeDek: Uint8Array | null = null;
   private activePassphrase: string | null = null;
   private currentAdmin: AdminUser | null = null;
 
@@ -220,7 +231,11 @@ export class SqliteService {
   }
 
   public isAdminUnlocked(): boolean {
-    return this.db !== null && this.currentAdmin !== null && this.activePassphrase !== null;
+    return (
+      this.db !== null &&
+      this.currentAdmin !== null &&
+      (this.activeDek !== null || this.activePassphrase !== null)
+    );
   }
 
   public getCurrentAdmin(): AdminUser | null {
@@ -236,6 +251,7 @@ export class SqliteService {
       }
       this.db = null;
     }
+    this.activeDek = null;
     this.activePassphrase = null;
     this.currentAdmin = null;
   }
@@ -263,27 +279,27 @@ export class SqliteService {
   }
 
   /**
-   * Initialize a brand-new encrypted SQLite3 database with the first superadmin account.
+   * Initialize a brand-new KTENC02 encrypted SQLite3 database with ONLY username + password.
    */
   public async initializeNewEncryptedVault(params: {
     username: string;
-    displayName: string;
+    displayName?: string;
     password: string;
-    dbPassphrase: string;
+    dbPassphrase?: string;
   }): Promise<AdminUnlockResult> {
     const cleanUsername = params.username.trim();
-    const cleanDisplayName = params.displayName.trim() || cleanUsername;
-    if (!cleanUsername || !params.password || !params.dbPassphrase) {
+    const cleanDisplayName = (params.displayName ?? '').trim() || cleanUsername;
+    if (!cleanUsername || !params.password) {
       return {
         ok: false,
-        error: 'Nama pengguna, kata laluan admin, dan kunci enkripsi pangkalan data wajib diisi.',
+        error: 'Nama pengguna dan kata laluan wajib diisi.',
       };
     }
 
-    if (params.password.length < 8 || params.dbPassphrase.length < 8) {
+    if (params.password.length < 8) {
       return {
         ok: false,
-        error: 'Kata laluan admin dan kunci enkripsi mestilah sekurang-kurangnya 8 aksara.',
+        error: 'Kata laluan admin mestilah sekurang-kurangnya 8 aksara.',
       };
     }
 
@@ -311,13 +327,22 @@ export class SqliteService {
       }
       guideStmt.free();
 
+      const dek = this.encryptionService.generateRandomDek();
       const hashed = await this.encryptionService.hashPassword(params.password);
+      const slot = await this.encryptionService.createKeySlotForAdmin(
+        cleanUsername,
+        params.password,
+        dek,
+        hashed.kdfIterations
+      );
+
       const adminStmt = db.prepare(`
         INSERT INTO admins (
           username, display_name, password_hash, password_salt,
           kdf_algorithm, kdf_iterations, role, is_active,
+          wrapped_dek, wrap_iv, wrap_salt,
           last_login_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'superadmin', 1, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, 'superadmin', 1, ?, ?, ?, ?, ?, ?)
       `);
       adminStmt.run([
         cleanUsername,
@@ -326,6 +351,9 @@ export class SqliteService {
         hashed.passwordSalt,
         hashed.kdfAlgorithm,
         hashed.kdfIterations,
+        slot.wrappedDek,
+        slot.wrapIv,
+        slot.wrapSalt,
         now,
         now,
         now,
@@ -334,7 +362,7 @@ export class SqliteService {
 
       this.lockVault();
       this.db = db;
-      this.activePassphrase = params.dbPassphrase;
+      this.activeDek = dek;
       this.syncPendingSubmissionsIntoOpenDb();
       await this.persistEncryptedVault();
 
@@ -353,20 +381,20 @@ export class SqliteService {
   }
 
   /**
-   * Decrypt the encrypted SQLite3 vault and authenticate admin credentials against the `admins` table.
+   * Unlock and authenticate admin using ONLY username & password against the encrypted vault.
    */
   public async unlockAndAuthenticate(params: {
     username: string;
     password: string;
-    dbPassphrase: string;
+    dbPassphrase?: string;
     source?: VaultSourcePreference;
     uploadedVaultBytes?: Uint8Array | null;
   }): Promise<AdminUnlockResult> {
     const cleanUsername = params.username.trim();
-    if (!cleanUsername || !params.password || !params.dbPassphrase) {
+    if (!cleanUsername || !params.password) {
       return {
         ok: false,
-        error: 'Sila lengkapkan nama pengguna, kata laluan admin, dan kunci dekripsi database.',
+        error: 'Sila masukkan nama pengguna dan kata laluan.',
       };
     }
 
@@ -391,16 +419,38 @@ export class SqliteService {
     }
 
     let sqliteBytes: Uint8Array;
-    try {
-      sqliteBytes = await this.encryptionService.decryptBinaryVault(
-        encryptedBytes,
-        params.dbPassphrase
-      );
-    } catch {
-      return {
-        ok: false,
-        error: 'Kunci dekripsi pangkalan data salah atau fail terenkripsi telah rosak.',
-      };
+    let dek: Uint8Array | null = null;
+    let legacyPassphrase: string | null = null;
+
+    if (this.encryptionService.isV2Vault(encryptedBytes)) {
+      try {
+        const unlocked = await this.encryptionService.decryptKeyringVaultWithCredentials(
+          encryptedBytes,
+          cleanUsername,
+          params.password
+        );
+        sqliteBytes = unlocked.sqliteBytes;
+        dek = unlocked.dek;
+      } catch {
+        return {
+          ok: false,
+          error: 'Nama pengguna atau kata laluan tidak sah.',
+        };
+      }
+    } else {
+      const passphrase = (params.dbPassphrase ?? '').trim() || params.password;
+      try {
+        sqliteBytes = await this.encryptionService.decryptBinaryVault(
+          encryptedBytes,
+          passphrase
+        );
+        legacyPassphrase = passphrase;
+      } catch {
+        return {
+          ok: false,
+          error: 'Nama pengguna atau kata laluan tidak sah.',
+        };
+      }
     }
 
     let candidateDb: Database | null = null;
@@ -408,6 +458,7 @@ export class SqliteService {
       const SQL = await this.getSqlJs();
       candidateDb = new SQL.Database(sqliteBytes);
       candidateDb.run(SCHEMA_SQL);
+      this.ensureAdminVaultColumns(candidateDb);
 
       const authRow = this.queryAdminAuthRow(candidateDb, cleanUsername);
       if (!authRow || authRow.is_active !== 1) {
@@ -428,8 +479,23 @@ export class SqliteService {
         candidateDb.close();
         return {
           ok: false,
-          error: 'Kata laluan admin tidak sah.',
+          error: 'Nama pengguna atau kata laluan tidak sah.',
         };
+      }
+
+      if (!dek) {
+        dek = this.encryptionService.generateRandomDek();
+        const slot = await this.encryptionService.createKeySlotForAdmin(
+          cleanUsername,
+          params.password,
+          dek,
+          authRow.kdf_iterations
+        );
+        const slotStmt = candidateDb.prepare(
+          'UPDATE admins SET wrapped_dek = ?, wrap_iv = ?, wrap_salt = ? WHERE id = ?'
+        );
+        slotStmt.run([slot.wrappedDek, slot.wrapIv, slot.wrapSalt, authRow.id]);
+        slotStmt.free();
       }
 
       const now = this.nowStamp();
@@ -441,7 +507,8 @@ export class SqliteService {
 
       this.lockVault();
       this.db = candidateDb;
-      this.activePassphrase = params.dbPassphrase;
+      this.activeDek = dek;
+      this.activePassphrase = legacyPassphrase;
       this.syncPendingSubmissionsIntoOpenDb();
       await this.persistEncryptedVault();
 
@@ -467,41 +534,70 @@ export class SqliteService {
 
   public async exportEncryptedVaultBytes(passphrase?: string): Promise<Uint8Array> {
     const db = this.requireUnlockedDb();
-    const targetKey = passphrase?.trim() || this.activePassphrase;
-    if (!targetKey) {
-      throw new Error('Kunci enkripsi diperlukan.');
-    }
     const rawSqlite = db.export();
-    return this.encryptionService.encryptBinaryVault(rawSqlite, targetKey);
+    if (passphrase?.trim()) {
+      return this.encryptionService.encryptBinaryVault(rawSqlite, passphrase.trim());
+    }
+    return this.buildCurrentEncryptedVaultBytes(db, rawSqlite);
   }
 
   public async changeDatabasePassphrase(
     currentPassphrase: string,
     newPassphrase: string
   ): Promise<void> {
-    this.requireUnlockedDb();
-    if (!currentPassphrase || currentPassphrase !== this.activePassphrase) {
-      throw new Error('Kunci enkripsi semasa tidak sepadan.');
+    const db = this.requireUnlockedDb();
+    if (!this.currentAdmin) {
+      throw new Error('Admin tidak disahkan.');
     }
-    if (!newPassphrase || newPassphrase.length < 8) {
-      throw new Error('Kunci enkripsi baharu mestilah sekurang-kurangnya 8 aksara.');
+    const authRow = this.queryAdminAuthRow(db, this.currentAdmin.username);
+    if (!authRow) {
+      throw new Error('Akaun admin tidak ditemui.');
     }
-    this.activePassphrase = newPassphrase;
-    await this.persistEncryptedVault();
+    const valid = await this.encryptionService.verifyPassword(
+      currentPassphrase,
+      authRow.password_hash,
+      authRow.password_salt,
+      authRow.kdf_iterations
+    );
+    if (!valid) {
+      throw new Error('Kata laluan semasa tidak sepadan.');
+    }
+    await this.updateAdminPassword(this.currentAdmin.id, newPassphrase);
   }
 
   public async importEncryptedVaultBytes(
     vaultBytes: Uint8Array,
-    passphrase: string
+    passphraseOrPassword: string
   ): Promise<void> {
     this.requireUnlockedDb();
-    const decryptedSqlite = await this.encryptionService.decryptBinaryVault(
-      vaultBytes,
-      passphrase
-    );
+    let decryptedSqlite: Uint8Array;
+    let nextDek: Uint8Array | null = null;
+    let nextPassphrase: string | null = null;
+
+    if (this.encryptionService.isV2Vault(vaultBytes)) {
+      const username = this.currentAdmin?.username ?? '';
+      if (!username) {
+        throw new Error('Nama pengguna admin tidak ditemui.');
+      }
+      const res = await this.encryptionService.decryptKeyringVaultWithCredentials(
+        vaultBytes,
+        username,
+        passphraseOrPassword
+      );
+      decryptedSqlite = res.sqliteBytes;
+      nextDek = res.dek;
+    } else {
+      decryptedSqlite = await this.encryptionService.decryptBinaryVault(
+        vaultBytes,
+        passphraseOrPassword
+      );
+      nextPassphrase = passphraseOrPassword;
+    }
+
     const SQL = await this.getSqlJs();
     const nextDb = new SQL.Database(decryptedSqlite);
     nextDb.run(SCHEMA_SQL);
+    this.ensureAdminVaultColumns(nextDb);
 
     const activeUsername = this.currentAdmin?.username;
     const stillExists = activeUsername
@@ -510,7 +606,8 @@ export class SqliteService {
 
     this.db?.close();
     this.db = nextDb;
-    this.activePassphrase = passphrase;
+    this.activeDek = nextDek;
+    this.activePassphrase = nextPassphrase;
     if (stillExists) {
       this.currentAdmin = stillExists;
     } else {
@@ -587,7 +684,139 @@ export class SqliteService {
       participants: this.readParticipantsFromDb(db),
       audience: this.readAudienceFromDb(db),
       admins: this.readAdminsFromDb(db),
+      integrations: this.readIntegrationsFromDb(db),
     };
+  }
+
+  public async getGoogleSheetIntegration(): Promise<GoogleSheetIntegration> {
+    const db = this.requireUnlockedDb();
+    return this.readIntegrationsFromDb(db);
+  }
+
+  public async saveGoogleSheetIntegration(
+    next: Omit<GoogleSheetIntegration, 'last_synced_at'> & { last_synced_at?: string }
+  ): Promise<GoogleSheetIntegration> {
+    const db = this.requireUnlockedDb();
+    const current = this.readIntegrationsFromDb(db);
+    const now = this.nowStamp();
+    const entries: Record<string, string> = {
+      sheet_url: next.sheet_url.trim(),
+      apps_script_url: next.apps_script_url.trim(),
+      admin_sync_token: next.admin_sync_token.trim(),
+      last_synced_at: next.last_synced_at ?? current.last_synced_at,
+    };
+    const stmt = db.prepare(
+      'INSERT OR REPLACE INTO integrations (key, value, updated_at) VALUES (?, ?, ?)'
+    );
+    for (const [k, v] of Object.entries(entries)) {
+      stmt.run([k, v, now]);
+    }
+    stmt.free();
+    await this.persistEncryptedVault();
+    return this.readIntegrationsFromDb(db);
+  }
+
+  public async syncFromGoogleSheets(): Promise<{
+    addedParticipants: number;
+    addedAudience: number;
+  }> {
+    const db = this.requireUnlockedDb();
+    const config = this.readIntegrationsFromDb(db);
+    if (!config.apps_script_url || !config.admin_sync_token) {
+      throw new Error(
+        'Sila simpan URL Google Apps Script Web App dan Token Sync Admin dalam Settings dahulu.'
+      );
+    }
+
+    const sep = config.apps_script_url.includes('?') ? '&' : '?';
+    const syncUrl = `${config.apps_script_url}${sep}action=sync&token=${encodeURIComponent(config.admin_sync_token)}`;
+    const response = await fetch(syncUrl, { method: 'GET', cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error(`Ralat pelayan Google Apps Script (HTTP ${response.status}).`);
+    }
+
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      error?: string;
+      participants?: Array<Partial<ParticipantSubmission>>;
+      audience?: Array<Partial<AudienceSubmission>>;
+    };
+    if (!payload.ok) {
+      throw new Error(payload.error || 'Pengesahan sync Google Sheets gagal.');
+    }
+
+    const existingParticipants = this.readParticipantsFromDb(db);
+    const existingParticipantKeys = new Set(
+      existingParticipants.map(
+        (p) =>
+          `${p.email.trim().toLowerCase()}|${p.product_name.trim().toLowerCase()}|${p.created_at.trim()}`
+      )
+    );
+
+    const existingAudience = this.readAudienceFromDb(db);
+    const existingAudienceKeys = new Set(
+      existingAudience.map(
+        (a) => `${a.email.trim().toLowerCase()}|${a.created_at.trim()}`
+      )
+    );
+
+    let addedParticipants = 0;
+    for (const item of payload.participants ?? []) {
+      const email = String(item.email ?? '').trim();
+      const productName = String(item.product_name ?? '').trim();
+      const createdAt = String(item.created_at ?? '').trim() || this.nowStamp();
+      if (!email || !productName) continue;
+      const key = `${email.toLowerCase()}|${productName.toLowerCase()}|${createdAt}`;
+      if (existingParticipantKeys.has(key)) continue;
+
+      this.insertParticipantIntoDb(db, {
+        full_name: String(item.full_name ?? ''),
+        email,
+        phone: String(item.phone ?? ''),
+        state: String(item.state ?? ''),
+        product_name: productName,
+        category: String(item.category ?? ''),
+        status: String(item.status ?? ''),
+        demo_url: String(item.demo_url ?? ''),
+        summary: String(item.summary ?? ''),
+        makakami: String(item.makakami ?? ''),
+        mosc: String(item.mosc ?? ''),
+        investor: String(item.investor ?? ''),
+        created_at: createdAt,
+      });
+      existingParticipantKeys.add(key);
+      addedParticipants += 1;
+    }
+
+    let addedAudience = 0;
+    for (const item of payload.audience ?? []) {
+      const email = String(item.email ?? '').trim();
+      const createdAt = String(item.created_at ?? '').trim() || this.nowStamp();
+      if (!email) continue;
+      const key = `${email.toLowerCase()}|${createdAt}`;
+      if (existingAudienceKeys.has(key)) continue;
+
+      this.insertAudienceIntoDb(db, {
+        full_name: String(item.full_name ?? ''),
+        email,
+        phone: String(item.phone ?? ''),
+        background: String(item.background ?? ''),
+        purpose: String(item.purpose ?? ''),
+        created_at: createdAt,
+      });
+      existingAudienceKeys.add(key);
+      addedAudience += 1;
+    }
+
+    const now = this.nowStamp();
+    const stmt = db.prepare(
+      'INSERT OR REPLACE INTO integrations (key, value, updated_at) VALUES (?, ?, ?)'
+    );
+    stmt.run(['last_synced_at', now, now]);
+    stmt.free();
+
+    await this.persistEncryptedVault();
+    return { addedParticipants, addedAudience };
   }
 
   public async getSiteInfo(): Promise<SiteInfo> {
@@ -663,6 +892,12 @@ export class SqliteService {
     input: Omit<ParticipantSubmission, 'id' | 'created_at'>
   ): Promise<ParticipantSubmission> {
     const createdAt = this.nowStamp();
+    await this.forwardToGoogleSheetIfConfigured({
+      type: 'participant',
+      ...input,
+      created_at: createdAt,
+    });
+
     if (this.db) {
       const id = this.insertParticipantIntoDb(this.db, { ...input, created_at: createdAt });
       await this.persistEncryptedVault();
@@ -694,6 +929,12 @@ export class SqliteService {
     input: Omit<AudienceSubmission, 'id' | 'created_at'>
   ): Promise<AudienceSubmission> {
     const createdAt = this.nowStamp();
+    await this.forwardToGoogleSheetIfConfigured({
+      type: 'audience',
+      ...input,
+      created_at: createdAt,
+    });
+
     if (this.db) {
       const id = this.insertAudienceIntoDb(this.db, { ...input, created_at: createdAt });
       await this.persistEncryptedVault();
@@ -741,13 +982,24 @@ export class SqliteService {
     }
 
     const hashed = await this.encryptionService.hashPassword(input.password);
+    const dek = this.activeDek;
+    const slot = dek
+      ? await this.encryptionService.createKeySlotForAdmin(
+          username,
+          input.password,
+          dek,
+          hashed.kdfIterations
+        )
+      : null;
+
     const now = this.nowStamp();
     const stmt = db.prepare(`
       INSERT INTO admins (
         username, display_name, password_hash, password_salt,
         kdf_algorithm, kdf_iterations, role, is_active,
+        wrapped_dek, wrap_iv, wrap_salt,
         last_login_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, '', ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, '', ?, ?)
     `);
     stmt.run([
       username,
@@ -757,6 +1009,9 @@ export class SqliteService {
       hashed.kdfAlgorithm,
       hashed.kdfIterations,
       input.role,
+      slot?.wrappedDek ?? '',
+      slot?.wrapIv ?? '',
+      slot?.wrapSalt ?? '',
       now,
       now,
     ]);
@@ -770,11 +1025,26 @@ export class SqliteService {
     if (!newPassword || newPassword.length < 8) {
       throw new Error('Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.');
     }
+    const admins = this.readAdminsFromDb(db);
+    const target = admins.find((a) => a.id === id);
+    if (!target) {
+      throw new Error('Akaun admin tidak ditemui.');
+    }
     const hashed = await this.encryptionService.hashPassword(newPassword);
+    const slot = this.activeDek
+      ? await this.encryptionService.createKeySlotForAdmin(
+          target.username,
+          newPassword,
+          this.activeDek,
+          hashed.kdfIterations
+        )
+      : null;
+
     const now = this.nowStamp();
     const stmt = db.prepare(`
       UPDATE admins
-      SET password_hash = ?, password_salt = ?, kdf_algorithm = ?, kdf_iterations = ?, updated_at = ?
+      SET password_hash = ?, password_salt = ?, kdf_algorithm = ?, kdf_iterations = ?,
+          wrapped_dek = ?, wrap_iv = ?, wrap_salt = ?, updated_at = ?
       WHERE id = ?
     `);
     stmt.run([
@@ -782,6 +1052,9 @@ export class SqliteService {
       hashed.passwordSalt,
       hashed.kdfAlgorithm,
       hashed.kdfIterations,
+      slot?.wrappedDek ?? '',
+      slot?.wrapIv ?? '',
+      slot?.wrapSalt ?? '',
       now,
       id,
     ]);
@@ -938,15 +1211,85 @@ export class SqliteService {
   }
 
   private async persistEncryptedVault(): Promise<void> {
-    if (!this.db || !this.activePassphrase) {
+    if (!this.db || (!this.activeDek && !this.activePassphrase)) {
       return;
     }
     const rawSqlite = this.db.export();
-    const base64Vault = await this.encryptionService.encryptBytesToBase64(
-      rawSqlite,
-      this.activePassphrase
+    const vaultBytes = await this.buildCurrentEncryptedVaultBytes(this.db, rawSqlite);
+    localStorage.setItem(ENCRYPTED_VAULT_STORAGE_KEY, this.bytesToBase64(vaultBytes));
+  }
+
+  private async buildCurrentEncryptedVaultBytes(
+    db: Database,
+    rawSqlite: Uint8Array
+  ): Promise<Uint8Array> {
+    if (this.activeDek) {
+      const slots = await this.readActiveKeySlotsFromDb(db);
+      if (slots.length > 0) {
+        return this.encryptionService.encryptKeyringVault(
+          rawSqlite,
+          this.activeDek,
+          slots
+        );
+      }
+    }
+    if (this.activePassphrase) {
+      return this.encryptionService.encryptBinaryVault(rawSqlite, this.activePassphrase);
+    }
+    throw new Error('Tiada kunci enkripsi vault aktif.');
+  }
+
+  private async readActiveKeySlotsFromDb(db: Database): Promise<VaultKeySlot[]> {
+    const slots: VaultKeySlot[] = [];
+    const stmt = db.prepare(
+      `SELECT username, kdf_iterations, wrapped_dek, wrap_iv, wrap_salt
+       FROM admins WHERE is_active = 1 AND wrapped_dek != '' AND wrap_iv != '' AND wrap_salt != ''`
     );
-    localStorage.setItem(ENCRYPTED_VAULT_STORAGE_KEY, base64Vault);
+    while (stmt.step()) {
+      const row = stmt.getAsObject();
+      const username = String(row.username ?? '');
+      const wrapSalt = String(row.wrap_salt ?? '');
+      const wrapIv = String(row.wrap_iv ?? '');
+      const wrappedDek = String(row.wrapped_dek ?? '');
+      const iterations = Number(row.kdf_iterations ?? 150000);
+      if (username && wrapSalt && wrapIv && wrappedDek) {
+        slots.push({
+          usernameHash: await this.encryptionService.computeUsernameHash(username, wrapSalt),
+          wrapSalt,
+          iterations,
+          wrapIv,
+          wrappedDek,
+        });
+      }
+    }
+    stmt.free();
+    return slots;
+  }
+
+  private ensureAdminVaultColumns(db: Database): void {
+    const info = db.exec('PRAGMA table_info(admins);');
+    const cols = new Set<string>(
+      (info[0]?.values ?? []).map((row) => String(row[1] ?? ''))
+    );
+    if (!cols.has('wrapped_dek')) {
+      db.run("ALTER TABLE admins ADD COLUMN wrapped_dek TEXT NOT NULL DEFAULT '';");
+    }
+    if (!cols.has('wrap_iv')) {
+      db.run("ALTER TABLE admins ADD COLUMN wrap_iv TEXT NOT NULL DEFAULT '';");
+    }
+    if (!cols.has('wrap_salt')) {
+      db.run("ALTER TABLE admins ADD COLUMN wrap_salt TEXT NOT NULL DEFAULT '';");
+    }
+  }
+
+  private bytesToBase64(bytes: Uint8Array): string {
+    const chunkSize = 0x8000;
+    const chunks: string[] = [];
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const slice = bytes.subarray(i, i + chunkSize);
+      chunks.push(String.fromCharCode(...slice));
+    }
+    return btoa(chunks.join(''));
   }
 
   private syncPendingSubmissionsIntoOpenDb(): void {
@@ -1170,6 +1513,53 @@ export class SqliteService {
     }
     stmt.free();
     return items;
+  }
+
+  private readIntegrationsFromDb(db: Database): GoogleSheetIntegration {
+    const map: Record<string, string> = {};
+    try {
+      const stmt = db.prepare('SELECT key, value FROM integrations');
+      while (stmt.step()) {
+        const row = stmt.getAsObject();
+        const k = String(row.key ?? '');
+        const v = String(row.value ?? '');
+        if (k) map[k] = v;
+      }
+      stmt.free();
+    } catch {
+      // Fallback if table wasn't present
+    }
+
+    const envEndpoint = import.meta.env.VITE_GOOGLE_SHEETS_WEBAPP_URL?.trim() ?? '';
+    return {
+      sheet_url: map.sheet_url ?? '',
+      apps_script_url: map.apps_script_url || envEndpoint,
+      admin_sync_token: map.admin_sync_token ?? '',
+      last_synced_at: map.last_synced_at ?? '',
+    };
+  }
+
+  private async forwardToGoogleSheetIfConfigured(
+    payload: Record<string, string>
+  ): Promise<void> {
+    const envEndpoint = import.meta.env.VITE_GOOGLE_SHEETS_WEBAPP_URL?.trim() ?? '';
+    const dbEndpoint = this.db ? this.readIntegrationsFromDb(this.db).apps_script_url : '';
+    const endpoint = dbEndpoint || envEndpoint;
+    if (!endpoint) {
+      return;
+    }
+
+    try {
+      await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      // Best-effort remote push; local queue / DB still records the submission.
+    }
   }
 
   private readAdminsFromDb(db: Database): AdminUser[] {

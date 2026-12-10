@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_DATA_MODE?: string;
   readonly VITE_APP_TAGLINE?: string;
   readonly VITE_MOBILE_NAV_MODE?: string;
+  readonly VITE_GOOGLE_SHEETS_WEBAPP_URL?: string;
 }
 
 interface ImportMeta {
