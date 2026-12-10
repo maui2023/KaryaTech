@@ -8,10 +8,19 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:init": "node scripts/db-vault.mjs init",
+    "db:encrypt": "node scripts/db-vault.mjs encrypt",
+    "db:decrypt": "node scripts/db-vault.mjs decrypt",
+    "db:add-admin": "node scripts/db-vault.mjs add-admin",
+    "db:verify": "node scripts/db-vault.mjs verify"
   },
   "devDependencies": {
+    "@types/sql.js": "^1.16.1",
     "typescript": "^5.8.2",
     "vite": "^6.2.0"
+  },
+  "dependencies": {
+    "sql.js": "^1.17.0"
   }
 }

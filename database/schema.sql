@@ -1,5 +1,20 @@
 -- KaryaTech SQLite3 Database Schema
--- Encrypted at rest in GitHub Actions CI via SQLITE_ENCRYPTION_KEY
+-- Stored at rest ONLY as AES-256-GCM encrypted vault (database/karyatech.sqlite.enc)
+
+CREATE TABLE IF NOT EXISTS admins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,
+  display_name TEXT NOT NULL DEFAULT 'Administrator',
+  password_hash TEXT NOT NULL,
+  password_salt TEXT NOT NULL,
+  kdf_algorithm TEXT NOT NULL DEFAULT 'PBKDF2-SHA256',
+  kdf_iterations INTEGER NOT NULL DEFAULT 150000,
+  role TEXT NOT NULL DEFAULT 'superadmin',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  last_login_at TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS site_info (
   key TEXT PRIMARY KEY,

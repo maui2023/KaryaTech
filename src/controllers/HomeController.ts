@@ -6,7 +6,10 @@ import {
   type ParticipantSubmission,
   type SiteInfo,
 } from '../models/RecordModel';
-import { SqliteService } from '../services/SqliteService';
+import {
+  SqliteService,
+  type VaultSourcePreference,
+} from '../services/SqliteService';
 import { HomeView, type AdminSection } from '../views/HomeView';
 
 /**
@@ -77,7 +80,7 @@ export class HomeController {
   }
 
   /**
-   * Render the hidden /admin dashboard (gated by admin login, no navbar link).
+   * Render the hidden /admin dashboard (gated by encrypted SQLite3 vault + DB admins table).
    */
   public async admin(sectionParam: string = 'dashboard'): Promise<void> {
     const validSections: ReadonlySet<string> = new Set([
@@ -85,32 +88,52 @@ export class HomeController {
       'users',
       'site-info',
       'term',
+      'admins',
     ]);
     const activeSection: AdminSection = validSections.has(sectionParam)
       ? (sectionParam as AdminSection)
       : 'dashboard';
 
     const metadata = await this.sqliteService.getMetadata();
-    const isAuthenticated =
-      sessionStorage.getItem('karyatech-admin-auth') === 'true';
+    const currentAdmin = this.sqliteService.getCurrentAdmin();
 
-    if (!isAuthenticated) {
-      this.view.renderAdminLogin(metadata, async (username, password) => {
-        if (username.trim() === 'admin' && password === 'admin123') {
-          sessionStorage.setItem('karyatech-admin-auth', 'true');
-          await this.admin(activeSection);
-          return true;
-        }
-        return false;
+    if (!this.sqliteService.isAdminUnlocked() || !currentAdmin) {
+      const availability = await this.sqliteService.checkVaultAvailability();
+      this.view.renderAdminLogin(metadata, availability, {
+        onUnlockLogin: async (params: {
+          username: string;
+          password: string;
+          dbPassphrase: string;
+          source: VaultSourcePreference;
+          uploadedVaultBytes: Uint8Array | null;
+        }) => {
+          const result = await this.sqliteService.unlockAndAuthenticate(params);
+          if (result.ok) {
+            await this.admin(activeSection);
+          }
+          return result;
+        },
+        onInitializeVault: async (params: {
+          username: string;
+          displayName: string;
+          password: string;
+          dbPassphrase: string;
+        }) => {
+          const result = await this.sqliteService.initializeNewEncryptedVault(params);
+          if (result.ok) {
+            await this.admin(activeSection);
+          }
+          return result;
+        },
       });
       return;
     }
 
     const dbState = await this.sqliteService.getDatabaseState();
 
-    this.view.renderAdmin(metadata, dbState, activeSection, {
+    this.view.renderAdmin(metadata, dbState, currentAdmin, activeSection, {
       onLogout: () => {
-        sessionStorage.removeItem('karyatech-admin-auth');
+        this.sqliteService.lockVault();
         void this.admin('dashboard');
       },
       onSaveSiteInfo: async (info: SiteInfo) => {
@@ -134,10 +157,47 @@ export class HomeController {
         await this.sqliteService.deleteAudience(id);
         await this.admin(activeSection);
       },
+      onCreateAdmin: async (input: {
+        username: string;
+        display_name: string;
+        password: string;
+        role: 'superadmin' | 'admin';
+      }) => {
+        await this.sqliteService.createAdminUser(input);
+        await this.admin('admins');
+      },
+      onResetAdminPassword: async (id: number, newPassword: string) => {
+        await this.sqliteService.updateAdminPassword(id, newPassword);
+        await this.admin('admins');
+      },
+      onToggleAdminActive: async (id: number) => {
+        await this.sqliteService.toggleAdminActive(id);
+        await this.admin('admins');
+      },
+      onDeleteAdmin: async (id: number) => {
+        await this.sqliteService.deleteAdminUser(id);
+        await this.admin('admins');
+      },
+      onDownloadEncryptedVault: async (passphrase?: string) => {
+        return this.sqliteService.exportEncryptedVaultBytes(passphrase);
+      },
+      onImportEncryptedVault: async (vaultBytes: Uint8Array, passphrase: string) => {
+        await this.sqliteService.importEncryptedVaultBytes(vaultBytes, passphrase);
+        await this.admin(activeSection);
+      },
+      onChangeDbPassphrase: async (currentPassphrase: string, newPassphrase: string) => {
+        await this.sqliteService.changeDatabasePassphrase(currentPassphrase, newPassphrase);
+      },
       onExportEncrypted: async (passphrase: string) => {
         const state = await this.sqliteService.getDatabaseState();
+        const safeBackup = {
+          siteInfo: state.siteInfo,
+          guidelines: state.guidelines,
+          participants: state.participants,
+          audience: state.audience,
+        };
         const encrypted = await this.encryptionService.encrypt(
-          JSON.stringify(state),
+          JSON.stringify(safeBackup),
           passphrase
         );
         return JSON.stringify(encrypted, null, 2);
@@ -152,12 +212,9 @@ export class HomeController {
         await this.sqliteService.restoreDatabaseState(state);
         await this.admin(activeSection);
       },
-      onExportSql: async () => {
-        return this.sqliteService.exportSqlDump();
-      },
-      onResetSeed: async () => {
-        await this.sqliteService.resetToSeed();
-        await this.admin(activeSection);
+      onClearLocalVault: async () => {
+        await this.sqliteService.clearLocalEncryptedVault();
+        await this.admin('dashboard');
       },
     });
   }

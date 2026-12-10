@@ -37,7 +37,7 @@ laravel-git/
 │   └── sw.js                       # Service worker for offline shell & asset caching
 ├── src/
 │   ├── assets/
-│   │   ├── laravel-hero.jpg        # Landing page hero banner
+│   │   ├── laravel-hero.gif        # Landing page hero banner
 │   │   └── laravel-logo.webp       # Navbar & favicon brand logo
 │   ├── controllers/
 │   │   └── HomeController.ts       # Request & view orchestration

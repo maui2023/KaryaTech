@@ -37,7 +37,7 @@ laravel-git/
 │   └── sw.js                       # Service worker untuk cache shell & aset luar talian
 ├── src/
 │   ├── assets/
-│   │   ├── laravel-hero.jpg        # Gambar banner halaman pendaratan
+│   │   ├── laravel-hero.gif        # Gambar banner halaman pendaratan
 │   │   └── laravel-logo.webp       # Logo jenama navbar & favicon
 │   ├── controllers/
 │   │   └── HomeController.ts       # Pengawal logik & paparan

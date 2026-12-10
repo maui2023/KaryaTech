@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build-artifacts/
+.env
+.env.local
+.env.*.local
+database/*.sqlite
+database/*.db
+database/*.sqlite3
+public/database/karyatech.sqlite
+*.log
+.DS_Store

@@ -23,6 +23,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Security Check - Reject plaintext SQLite files
+        run: |
+          if find . -maxdepth 4 -not -path './node_modules*' -not -path './.git*' \( -name '*.sqlite' -o -name '*.sqlite3' -o -name '*.db' \) | grep -q .; then
+            echo "ERROR: Plaintext SQLite database files must NOT be committed in the repository!"
+            exit 1
+          fi
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -35,31 +42,19 @@ jobs:
       - name: Typecheck & build Vite app
         run: npm run build
 
-      - name: Encrypt SQLite3 database artifact (optional)
-        id: encrypt
-        if: ${{ hashFiles('database/karyatech.sqlite') != '' }}
-        env:
-          SQLITE_ENCRYPTION_KEY: ${{ secrets.SQLITE_ENCRYPTION_KEY }}
+      - name: Verify no plaintext SQLite files in dist
         run: |
-          if [ -n "$SQLITE_ENCRYPTION_KEY" ]; then
-            mkdir -p build-artifacts
-            openssl enc -aes-256-cbc -salt -pbkdf2 \
-              -in database/karyatech.sqlite \
-              -out build-artifacts/karyatech.sqlite.enc \
-              -pass env:SQLITE_ENCRYPTION_KEY
-            echo "created=true" >> "$GITHUB_OUTPUT"
-            echo "Encrypted SQLite3 artifact created."
-          else
-            echo "created=false" >> "$GITHUB_OUTPUT"
-            echo "SQLITE_ENCRYPTION_KEY secret is not set; skipping database encryption."
+          if find dist -type f \( -name '*.sqlite' -o -name '*.sqlite3' -o -name '*.db' \) | grep -q .; then
+            echo "ERROR: Plaintext SQLite database detected inside dist/!"
+            exit 1
           fi
 
-      - name: Upload encrypted SQLite3 artifact
-        if: ${{ steps.encrypt.outputs.created == 'true' }}
+      - name: Upload encrypted SQLite3 vault artifact (if present)
+        if: ${{ hashFiles('database/karyatech.sqlite.enc') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: karyatech-sqlite-encrypted
-          path: build-artifacts/karyatech.sqlite.enc
+          path: database/karyatech.sqlite.enc
           retention-days: 30
 
       - name: Setup Pages

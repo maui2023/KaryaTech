@@ -139,9 +139,26 @@ export interface AudienceSubmission {
   created_at: string;
 }
 
+export interface PublicContentSeed {
+  siteInfo: SiteInfo;
+  guidelines: GuidelineItem[];
+}
+
+export interface AdminUser {
+  id: number;
+  username: string;
+  display_name: string;
+  role: 'superadmin' | 'admin';
+  is_active: boolean;
+  last_login_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface KaryaTechDatabaseState {
   siteInfo: SiteInfo;
   guidelines: GuidelineItem[];
   participants: ParticipantSubmission[];
   audience: AudienceSubmission[];
+  admins: AdminUser[];
 }

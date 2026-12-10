@@ -1,6 +1,7 @@
-import laravelHeroUrl from '../assets/laravel-hero.jpg';
+import laravelHeroUrl from '../assets/laravel-hero.gif';
 import laravelLogoUrl from '../assets/laravel-logo.webp';
 import {
+  type AdminUser,
   type AppMetadata,
   type AudienceSubmission,
   type GuidelineItem,
@@ -9,12 +10,33 @@ import {
   type RecordItem,
   type SiteInfo,
 } from '../models/RecordModel';
+import {
+  type AdminUnlockResult,
+  type VaultAvailability,
+  type VaultSourcePreference,
+} from '../services/SqliteService';
 
 export interface CryptoDemoHandlers {
   onEncryptTest: (plaintext: string, passphrase: string) => Promise<string>;
 }
 
-export type AdminSection = 'dashboard' | 'users' | 'site-info' | 'term';
+export type AdminSection = 'dashboard' | 'users' | 'site-info' | 'term' | 'admins';
+
+export interface AdminLoginHandlers {
+  onUnlockLogin: (params: {
+    username: string;
+    password: string;
+    dbPassphrase: string;
+    source: VaultSourcePreference;
+    uploadedVaultBytes: Uint8Array | null;
+  }) => Promise<AdminUnlockResult>;
+  onInitializeVault: (params: {
+    username: string;
+    displayName: string;
+    password: string;
+    dbPassphrase: string;
+  }) => Promise<AdminUnlockResult>;
+}
 
 export interface AdminHandlers {
   onLogout: () => void;
@@ -25,10 +47,21 @@ export interface AdminHandlers {
   onDeleteGuideline: (id: number) => Promise<void>;
   onDeleteParticipant: (id: number) => Promise<void>;
   onDeleteAudience: (id: number) => Promise<void>;
+  onCreateAdmin: (input: {
+    username: string;
+    display_name: string;
+    password: string;
+    role: 'superadmin' | 'admin';
+  }) => Promise<void>;
+  onResetAdminPassword: (id: number, newPassword: string) => Promise<void>;
+  onToggleAdminActive: (id: number) => Promise<void>;
+  onDeleteAdmin: (id: number) => Promise<void>;
+  onDownloadEncryptedVault: (passphrase?: string) => Promise<Uint8Array>;
+  onImportEncryptedVault: (vaultBytes: Uint8Array, passphrase: string) => Promise<void>;
+  onChangeDbPassphrase: (currentPassphrase: string, newPassphrase: string) => Promise<void>;
   onExportEncrypted: (passphrase: string) => Promise<string>;
   onImportEncrypted: (rawPayload: string, passphrase: string) => Promise<void>;
-  onExportSql: () => Promise<string>;
-  onResetSeed: () => Promise<void>;
+  onClearLocalVault: () => Promise<void>;
 }
 
 type ThemeMode = 'light' | 'dark';
@@ -144,6 +177,16 @@ const ADMIN_NAV_ITEMS: readonly AdminNavItemConfig[] = [
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         <path d="M5.5 7a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zM5 9.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m0 2a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5"/>
         <path d="M9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.5zm0 1v2A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z"/>
+      </svg>
+    `,
+  },
+  {
+    section: 'admins',
+    label: 'Akaun Admin',
+    breadcrumb: 'Pengurusan Admin (admins)',
+    iconSvg: `
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2m3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2"/>
       </svg>
     `,
   },
@@ -587,35 +630,112 @@ export class HomeView {
   }
 
   /**
-   * Render Admin Login page at #/admin when not authenticated.
+   * Render Admin Login & Encrypted Vault Unlock page at #/admin when locked.
    */
   public renderAdminLogin(
     metadata: AppMetadata,
-    onLogin: (username: string, password: string) => Promise<boolean>
+    availability: VaultAvailability,
+    handlers: AdminLoginHandlers
   ): void {
+    const hasAnyVault = availability.hasLocalVault || availability.hasServerVault;
+    const defaultSource: VaultSourcePreference = availability.hasLocalVault
+      ? 'local'
+      : availability.hasServerVault
+        ? 'server'
+        : 'upload';
+
     const content = `
-      <section class="section-block" style="max-width: 460px; margin: 2rem auto;">
+      <section class="section-block" style="max-width: 540px; margin: 2rem auto;">
         <article class="card">
           <div class="card-header">
-            <span>Akses Terhad</span>
-            <span class="badge badge-primary">Admin</span>
+            <span>Akses Terenkripsi AES-256-GCM</span>
+            <span class="badge badge-primary">SQLite3 Vault</span>
           </div>
           <div class="card-body">
-            <h1 style="font-size: 1.5rem; margin-bottom: 0.4rem;">Log Masuk Admin KaryaTech</h1>
-            <p class="page-subtitle" style="margin-bottom: 1.25rem;">
-              Masukkan nama pengguna dan kata laluan admin untuk mengurus pangkalan data.
-            </p>
-            <form id="admin-login-form" class="kt-form">
+            ${
+              hasAnyVault
+                ? `
+              <h1 style="font-size: 1.5rem; margin-bottom: 0.4rem;">Buka Kunci &amp; Log Masuk Admin</h1>
+              <p class="page-subtitle" style="margin-bottom: 1.25rem;">
+                Pangkalan data SQLite3 disulitkan sepenuhnya (<code>karyatech.sqlite.enc</code>). Masukkan kunci dekripsi pangkalan data dan akaun admin yang didaftarkan di dalam jadual <code>admins</code>.
+              </p>
+
+              <form id="admin-login-form" class="kt-form">
+                <label class="kt-field kt-field-full">
+                  <span>Sumber Fail Vault Terenkripsi</span>
+                  <select name="source" id="admin-vault-source">
+                    ${availability.hasLocalVault ? '<option value="local"' + (defaultSource === 'local' ? ' selected' : '') + '>Vault Terenkripsi Pelayar (Simpanan Tempatan)</option>' : ''}
+                    ${availability.hasServerVault ? '<option value="server"' + (defaultSource === 'server' ? ' selected' : '') + '>Fail Vault Server (./database/karyatech.sqlite.enc)</option>' : ''}
+                    <option value="upload">Muat Naik Fail (.sqlite.enc) Dari Peranti</option>
+                  </select>
+                </label>
+
+                <label class="kt-field kt-field-full" id="admin-vault-file-wrap" hidden>
+                  <span>Pilih Fail Vault (.sqlite.enc)</span>
+                  <input type="file" id="admin-vault-file" accept=".enc,.sqlite.enc" />
+                </label>
+
+                <label class="kt-field kt-field-full">
+                  <span>Kunci Dekripsi Pangkalan Data (Database Key) *</span>
+                  <input type="password" name="dbPassphrase" required autocomplete="off" placeholder="Masukkan kunci AES-256-GCM..." />
+                </label>
+
+                <label class="kt-field kt-field-full">
+                  <span>Nama Pengguna Admin (jadual admins) *</span>
+                  <input type="text" name="username" required autocomplete="username" placeholder="cth: admin" />
+                </label>
+
+                <label class="kt-field kt-field-full">
+                  <span>Kata Laluan Admin *</span>
+                  <input type="password" name="password" required autocomplete="current-password" placeholder="Masukkan kata laluan akaun admin..." />
+                </label>
+
+                <div id="admin-login-error" class="kt-form-result" style="border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.1); margin-bottom: 1rem;" hidden></div>
+                <div class="btn-group-row">
+                  <button type="submit" class="btn btn-primary" style="flex: 1;">Dekripsi &amp; Log Masuk</button>
+                  <button type="button" id="toggle-init-vault-btn" class="btn btn-outline-secondary">Cipta Vault Baharu</button>
+                </div>
+              </form>
+            `
+                : `
+              <h1 style="font-size: 1.5rem; margin-bottom: 0.4rem;">Persediaan Awal Vault Admin</h1>
+              <p class="page-subtitle" style="margin-bottom: 1.25rem;">
+                Tiada fail <code>karyatech.sqlite.enc</code> ditemui. Cipta pangkalan data SQLite3 terenkripsi pertama dan akaun <code>superadmin</code> terus ke dalam jadual <code>admins</code> (kata laluan di-hash PBKDF2-SHA256).
+              </p>
+            `
+            }
+
+            <form id="admin-init-form" class="kt-form" ${hasAnyVault ? 'hidden' : ''}>
+              ${
+                hasAnyVault
+                  ? `
+                <div class="alert alert-warning" style="margin-bottom: 1rem;">
+                  Tindakan ini akan mencipta pangkalan data baharu dalam pelayar ini. Muat turun fail <code>karyatech.sqlite.enc</code> selepas siap dan simpan di <code>database/karyatech.sqlite.enc</code>.
+                </div>
+              `
+                  : ''
+              }
               <label class="kt-field kt-field-full">
-                <span>Nama Pengguna</span>
-                <input type="text" name="username" required autocomplete="username" placeholder="admin" />
+                <span>Nama Pengguna Admin Pertama *</span>
+                <input type="text" name="username" required placeholder="cth: admin" />
               </label>
               <label class="kt-field kt-field-full">
-                <span>Kata Laluan</span>
-                <input type="password" name="password" required autocomplete="current-password" placeholder="••••••••" />
+                <span>Nama Paparan</span>
+                <input type="text" name="displayName" placeholder="cth: Ketua Admin KaryaTech" />
               </label>
-              <div id="admin-login-error" class="kt-form-result" style="border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.1); margin-bottom: 1rem;" hidden></div>
-              <button type="submit" class="btn btn-primary" style="width: 100%;">Log Masuk</button>
+              <label class="kt-field kt-field-full">
+                <span>Kata Laluan Admin (min. 8 aksara) *</span>
+                <input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="••••••••" />
+              </label>
+              <label class="kt-field kt-field-full">
+                <span>Kunci Enkripsi Fail Database (min. 8 aksara) *</span>
+                <input type="password" name="dbPassphrase" required minlength="8" autocomplete="new-password" placeholder="Kunci rahsia untuk karyatech.sqlite.enc" />
+              </label>
+              <div id="admin-init-error" class="kt-form-result" style="border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.1); margin-bottom: 1rem;" hidden></div>
+              <div class="btn-group-row">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Cipta Database Terenkripsi &amp; Masuk</button>
+                ${hasAnyVault ? '<button type="button" id="cancel-init-vault-btn" class="btn btn-outline-secondary">Kembali ke Log Masuk</button>' : ''}
+              </div>
             </form>
           </div>
         </article>
@@ -625,19 +745,79 @@ export class HomeView {
     document.title = 'Log Masuk Admin — KaryaTech';
     this.renderShell(metadata, '/admin', content);
 
-    const form = document.querySelector<HTMLFormElement>('#admin-login-form');
-    const errorBox = document.querySelector<HTMLElement>('#admin-login-error');
-    if (form && errorBox) {
-      form.addEventListener('submit', async (event) => {
+    const loginForm = document.querySelector<HTMLFormElement>('#admin-login-form');
+    const initForm = document.querySelector<HTMLFormElement>('#admin-init-form');
+    const sourceSelect = document.querySelector<HTMLSelectElement>('#admin-vault-source');
+    const fileWrap = document.querySelector<HTMLElement>('#admin-vault-file-wrap');
+    const fileInput = document.querySelector<HTMLInputElement>('#admin-vault-file');
+    const loginError = document.querySelector<HTMLElement>('#admin-login-error');
+    const initError = document.querySelector<HTMLElement>('#admin-init-error');
+
+    const syncSourceUi = (): void => {
+      if (fileWrap && sourceSelect) {
+        fileWrap.hidden = sourceSelect.value !== 'upload';
+      }
+    };
+    sourceSelect?.addEventListener('change', syncSourceUi);
+    syncSourceUi();
+
+    document.querySelector('#toggle-init-vault-btn')?.addEventListener('click', () => {
+      if (loginForm) loginForm.hidden = true;
+      if (initForm) initForm.hidden = false;
+    });
+
+    document.querySelector('#cancel-init-vault-btn')?.addEventListener('click', () => {
+      if (initForm) initForm.hidden = true;
+      if (loginForm) loginForm.hidden = false;
+    });
+
+    if (loginForm && loginError) {
+      loginForm.addEventListener('submit', async (event) => {
         event.preventDefault();
-        const raw = Object.fromEntries(new FormData(form).entries());
-        const ok = await onLogin(
-          String(raw.username ?? ''),
-          String(raw.password ?? '')
-        );
-        if (!ok) {
-          errorBox.hidden = false;
-          errorBox.textContent = 'Nama pengguna atau kata laluan tidak sah.';
+        loginError.hidden = true;
+        const raw = Object.fromEntries(new FormData(loginForm).entries());
+        const source = (String(raw.source ?? defaultSource) as VaultSourcePreference);
+        let uploadedVaultBytes: Uint8Array | null = null;
+
+        if (source === 'upload') {
+          const file = fileInput?.files?.[0];
+          if (!file) {
+            loginError.hidden = false;
+            loginError.textContent = 'Sila pilih fail .sqlite.enc daripada peranti anda.';
+            return;
+          }
+          uploadedVaultBytes = new Uint8Array(await file.arrayBuffer());
+        }
+
+        const result = await handlers.onUnlockLogin({
+          username: String(raw.username ?? ''),
+          password: String(raw.password ?? ''),
+          dbPassphrase: String(raw.dbPassphrase ?? ''),
+          source,
+          uploadedVaultBytes,
+        });
+
+        if (!result.ok) {
+          loginError.hidden = false;
+          loginError.textContent = result.error ?? 'Pengesahan gagal.';
+        }
+      });
+    }
+
+    if (initForm && initError) {
+      initForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        initError.hidden = true;
+        const raw = Object.fromEntries(new FormData(initForm).entries());
+        const result = await handlers.onInitializeVault({
+          username: String(raw.username ?? ''),
+          displayName: String(raw.displayName ?? ''),
+          password: String(raw.password ?? ''),
+          dbPassphrase: String(raw.dbPassphrase ?? ''),
+        });
+        if (!result.ok) {
+          initError.hidden = false;
+          initError.textContent = result.error ?? 'Gagal mencipta vault terenkripsi.';
         }
       });
     }
@@ -649,6 +829,7 @@ export class HomeView {
   public renderAdmin(
     metadata: AppMetadata,
     dbState: KaryaTechDatabaseState,
+    currentAdmin: AdminUser,
     activeSection: AdminSection,
     handlers: AdminHandlers
   ): void {
@@ -697,6 +878,7 @@ export class HomeView {
             </div>
 
             <div class="na-header-right">
+              <span class="badge badge-primary na-hide-xs">${this.escapeHtml(currentAdmin.username)} (${this.escapeHtml(currentAdmin.role)})</span>
               <a class="btn btn-outline-secondary btn-sm na-hide-xs" href="#/">Laman Utama</a>
               <button
                 id="na-theme-toggle"
@@ -706,7 +888,6 @@ export class HomeView {
                 title="Switch to dark mode"
                 aria-pressed="false"
               ></button>
-              <button id="admin-logout-btn" type="button" class="btn btn-outline-secondary btn-sm">Log Keluar</button>
             </div>
           </header>
 
@@ -742,12 +923,12 @@ export class HomeView {
                 </a>
               </li>
               <li>
-                <button id="admin-reset-seed" type="button" class="na-nav-link na-nav-btn">
+                <button id="admin-clear-local-vault" type="button" class="na-nav-link na-nav-btn">
                   <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                     <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/>
                     <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>
                   </svg>
-                  <span>Reset Ke Seed SQLite</span>
+                  <span>Kosongkan Cache Vault</span>
                 </button>
               </li>
               <li>
@@ -818,9 +999,13 @@ export class HomeView {
         pageRoot.innerHTML = pageHeader + this.buildAdminTermHtml(dbState);
         this.bindAdminTermEvents(dbState, handlers);
         break;
+      case 'admins':
+        pageRoot.innerHTML = pageHeader + this.buildAdminAdminsHtml(dbState, currentAdmin);
+        this.bindAdminAdminsEvents(dbState, currentAdmin, handlers);
+        break;
       case 'dashboard':
       default:
-        pageRoot.innerHTML = pageHeader + this.buildAdminDashboardHtml(dbState);
+        pageRoot.innerHTML = pageHeader + this.buildAdminDashboardHtml(dbState, currentAdmin);
         this.bindAdminDashboardEvents(handlers);
         break;
     }
@@ -861,15 +1046,13 @@ export class HomeView {
       });
     });
 
-    this.root.querySelector('#admin-reset-seed')?.addEventListener('click', () => {
-      void this.adminHandlers?.onResetSeed();
+    this.root.querySelector('#admin-clear-local-vault')?.addEventListener('click', () => {
+      void this.adminHandlers?.onClearLocalVault();
     });
 
-    const handleLogout = (): void => {
+    this.root.querySelector('#admin-sidebar-logout')?.addEventListener('click', () => {
       this.adminHandlers?.onLogout();
-    };
-    this.root.querySelector('#admin-logout-btn')?.addEventListener('click', handleLogout);
-    this.root.querySelector('#admin-sidebar-logout')?.addEventListener('click', handleLogout);
+    });
   }
 
   private syncAdminSidebarState(): void {
@@ -879,7 +1062,10 @@ export class HomeView {
     shell.classList.toggle('is-mobile-open', this.isAdminMobileSidebarOpen);
   }
 
-  private buildAdminDashboardHtml(dbState: KaryaTechDatabaseState): string {
+  private buildAdminDashboardHtml(
+    dbState: KaryaTechDatabaseState,
+    currentAdmin: AdminUser
+  ): string {
     const recentParticipants = dbState.participants.slice(0, 5);
     const recentAudience = dbState.audience.slice(0, 5);
 
@@ -922,15 +1108,15 @@ export class HomeView {
           </div>
         </a>
 
-        <a class="na-stat-card na-stat-link" href="#/admin/site-info">
+        <a class="na-stat-card na-stat-link" href="#/admin/admins">
           <div class="na-stat-icon na-icon-info">
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2m3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2"/>
             </svg>
           </div>
           <div>
-            <div class="na-stat-label">Enkripsi Browser <span>| Keselamatan</span></div>
-            <div class="na-stat-value">AES-GCM</div>
+            <div class="na-stat-label">Akaun Admin DB <span>| ${this.escapeHtml(currentAdmin.username)}</span></div>
+            <div class="na-stat-value">${dbState.admins.length} Admin</div>
           </div>
         </a>
       </section>
@@ -1017,8 +1203,38 @@ export class HomeView {
 
       <article class="card na-card">
         <div class="card-header">
-          <span>Sandaran Encrypted (AES-GCM) &amp; Eksport SQLite3</span>
-          <span class="badge badge-primary">Zero Secrets</span>
+          <span>Fail Vault SQLite3 Terenkripsi (<code>karyatech.sqlite.enc</code>)</span>
+          <span class="badge badge-primary">AES-256-GCM &middot; KTENC01</span>
+        </div>
+        <div class="card-body">
+          <p class="card-text" style="margin-bottom: 1rem;">
+            Muat turun fail pangkalan data dalam format terenkripsi (<code>karyatech.sqlite.enc</code>) untuk disimpan di repositori <code>database/karyatech.sqlite.enc</code>. Fail ini tidak boleh dibuka atau dibaca tanpa kunci dekripsi.
+          </p>
+          <div class="btn-group-row" style="margin-bottom: 1rem;">
+            <button type="button" id="admin-download-vault" class="btn btn-primary">Muat Turun Fail karyatech.sqlite.enc</button>
+          </div>
+
+          <div class="kt-form-grid" style="margin-top: 1rem;">
+            <label class="kt-field">
+              <span>Muat Naik Fail Vault (.sqlite.enc)</span>
+              <input type="file" id="admin-upload-vault-file" accept=".enc,.sqlite.enc" />
+            </label>
+            <label class="kt-field">
+              <span>Kunci Dekripsi Fail Vault</span>
+              <input type="password" id="admin-upload-vault-pass" placeholder="Kunci fail .sqlite.enc..." />
+            </label>
+          </div>
+          <div class="btn-group-row" style="margin-bottom: 1rem;">
+            <button type="button" id="admin-import-vault-btn" class="btn btn-outline-secondary">Pulihkan Dari Fail .sqlite.enc</button>
+          </div>
+          <div id="admin-vault-status" class="kt-form-result" hidden></div>
+        </div>
+      </article>
+
+      <article class="card na-card">
+        <div class="card-header">
+          <span>Sandaran JSON Terenkripsi (AES-GCM)</span>
+          <span class="badge badge-primary">Zero Plaintext</span>
         </div>
         <div class="card-body">
           <div class="kt-form-grid">
@@ -1029,12 +1245,11 @@ export class HomeView {
           </div>
           <div class="btn-group-row" style="margin-bottom: 1rem;">
             <button type="button" id="admin-export-enc" class="btn btn-primary">Eksport Sandaran Encrypted (AES-GCM)</button>
-            <button type="button" id="admin-export-sql" class="btn btn-outline-secondary">Eksport SQL Dump (.sql)</button>
             <button type="button" id="admin-import-enc" class="btn btn-outline-secondary">Pulihkan Dari Sandaran Encrypted</button>
           </div>
           <label class="kt-field kt-field-full">
-            <span>Output / Input Sandaran Encrypted atau SQL</span>
-            <textarea id="admin-crypto-output" rows="5" placeholder="Hasil eksport encrypted JSON atau SQL akan muncul di sini. Tampal payload encrypted di sini untuk memulihkan data..."></textarea>
+            <span>Output / Input Sandaran Encrypted JSON</span>
+            <textarea id="admin-crypto-output" rows="4" placeholder="Hasil eksport encrypted JSON akan muncul di sini. Tampal payload encrypted di sini untuk memulihkan data..."></textarea>
           </label>
           <div id="admin-crypto-status" class="kt-form-result" hidden></div>
         </div>
@@ -1046,12 +1261,56 @@ export class HomeView {
     const passInput = document.querySelector<HTMLInputElement>('#admin-crypto-pass');
     const cryptoOutput = document.querySelector<HTMLTextAreaElement>('#admin-crypto-output');
     const cryptoStatus = document.querySelector<HTMLElement>('#admin-crypto-status');
+    const vaultStatus = document.querySelector<HTMLElement>('#admin-vault-status');
+
     const showCryptoStatus = (msg: string): void => {
       if (cryptoStatus) {
         cryptoStatus.hidden = false;
         cryptoStatus.textContent = msg;
       }
     };
+    const showVaultStatus = (msg: string): void => {
+      if (vaultStatus) {
+        vaultStatus.hidden = false;
+        vaultStatus.textContent = msg;
+      }
+    };
+
+    document.querySelector('#admin-download-vault')?.addEventListener('click', async () => {
+      try {
+        const bytes = await handlers.onDownloadEncryptedVault();
+        const bufferCopy = new Uint8Array(bytes).buffer;
+        const blob = new Blob([bufferCopy], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'karyatech.sqlite.enc';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+        showVaultStatus('Fail karyatech.sqlite.enc (AES-256-GCM) berjaya dimuat turun!');
+      } catch (err) {
+        showVaultStatus(`Ralat muat turun vault: ${err instanceof Error ? err.message : 'Gagal'}`);
+      }
+    });
+
+    document.querySelector('#admin-import-vault-btn')?.addEventListener('click', async () => {
+      const fileInput = document.querySelector<HTMLInputElement>('#admin-upload-vault-file');
+      const vaultPass = document.querySelector<HTMLInputElement>('#admin-upload-vault-pass')?.value ?? '';
+      const file = fileInput?.files?.[0];
+      if (!file || !vaultPass) {
+        showVaultStatus('Sila pilih fail .sqlite.enc dan masukkan kunci dekripsi.');
+        return;
+      }
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        await handlers.onImportEncryptedVault(bytes, vaultPass);
+        showVaultStatus('Fail vault terenkripsi berjaya didekripsi dan dimuatkan!');
+      } catch {
+        showVaultStatus('Gagal membuka vault: kunci dekripsi salah atau format fail tidak sah.');
+      }
+    });
 
     document.querySelector('#admin-export-enc')?.addEventListener('click', async () => {
       const pass = passInput?.value ?? '';
@@ -1082,11 +1341,231 @@ export class HomeView {
         showCryptoStatus('Gagal mendekripsi: kata laluan salah atau format payload tidak sah.');
       }
     });
+  }
 
-    document.querySelector('#admin-export-sql')?.addEventListener('click', async () => {
-      const sql = await handlers.onExportSql();
-      if (cryptoOutput) cryptoOutput.value = sql;
-      showCryptoStatus('SQLite3 SQL dump berjaya dijana untuk database/karyatech.sqlite.');
+  private buildAdminAdminsHtml(
+    dbState: KaryaTechDatabaseState,
+    currentAdmin: AdminUser
+  ): string {
+    return `
+      <article class="card na-card">
+        <div class="card-header">
+          <span>Senarai Akaun Admin Dalam Database (jadual <code>admins</code>)</span>
+          <span class="badge badge-primary">${dbState.admins.length} Akaun</span>
+        </div>
+        <div class="card-body">
+          <div class="kt-table-wrap">
+            <table class="kt-table">
+              <thead>
+                <tr>
+                  <th>Nama Pengguna</th>
+                  <th>Peranan</th>
+                  <th>Status</th>
+                  <th>Log Masuk Terakhir</th>
+                  <th>Tindakan</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${dbState.admins
+                  .map(
+                    (admin) => `
+                  <tr>
+                    <td>
+                      <strong>${this.escapeHtml(admin.username)}</strong>
+                      ${admin.id === currentAdmin.id ? ' <span class="badge badge-primary">Anda</span>' : ''}<br />
+                      <small>${this.escapeHtml(admin.display_name)}</small>
+                    </td>
+                    <td><span class="badge badge-primary">${this.escapeHtml(admin.role)}</span></td>
+                    <td>
+                      <span class="badge ${admin.is_active ? 'badge-success' : 'badge-warning'}">
+                        ${admin.is_active ? 'Aktif' : 'Dinyahaktifkan'}
+                      </span>
+                    </td>
+                    <td><small>${this.escapeHtml(admin.last_login_at || 'Belum pernah')}</small></td>
+                    <td>
+                      <div class="btn-group-row">
+                        <button type="button" class="btn btn-outline-secondary btn-sm kt-toggle-admin" data-id="${admin.id}" ${admin.id === currentAdmin.id ? 'disabled' : ''}>
+                          ${admin.is_active ? 'Nyahaktif' : 'Aktifkan'}
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm kt-pass-admin" data-id="${admin.id}" data-username="${this.escapeHtml(admin.username)}">
+                          Tukar Kata Laluan
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm kt-del-admin" data-id="${admin.id}" ${admin.id === currentAdmin.id ? 'disabled' : ''}>
+                          Padam
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+          <div id="admin-accounts-status" class="kt-form-result" style="margin-top: 1rem;" hidden></div>
+        </div>
+      </article>
+
+      <div class="na-grid-2">
+        <article class="card na-card">
+          <div class="card-header">
+            <span>Tambah Akaun Admin Baharu</span>
+            <span class="badge badge-primary">PBKDF2-SHA256</span>
+          </div>
+          <div class="card-body">
+            <form id="admin-create-user-form" class="kt-form">
+              <label class="kt-field kt-field-full">
+                <span>Nama Pengguna *</span>
+                <input type="text" name="username" required placeholder="cth: moderator1" />
+              </label>
+              <label class="kt-field kt-field-full">
+                <span>Nama Paparan</span>
+                <input type="text" name="display_name" placeholder="cth: Moderator KaryaTech" />
+              </label>
+              <label class="kt-field kt-field-full">
+                <span>Peranan *</span>
+                <select name="role" required>
+                  <option value="admin">Admin</option>
+                  <option value="superadmin">Superadmin</option>
+                </select>
+              </label>
+              <label class="kt-field kt-field-full">
+                <span>Kata Laluan (min. 8 aksara) *</span>
+                <input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="••••••••" />
+              </label>
+              <div id="admin-create-user-result" class="kt-form-result" hidden></div>
+              <button type="submit" class="btn btn-primary">Simpan Admin Ke Database</button>
+            </form>
+          </div>
+        </article>
+
+        <article class="card na-card">
+          <div class="card-header">
+            <span>Tukar Kunci Enkripsi Fail Database</span>
+            <span class="badge badge-warning">AES-256-GCM</span>
+          </div>
+          <div class="card-body">
+            <form id="admin-change-dbkey-form" class="kt-form">
+              <label class="kt-field kt-field-full">
+                <span>Kunci Enkripsi Semasa *</span>
+                <input type="password" name="currentPassphrase" required autocomplete="off" placeholder="Masukkan kunci semasa..." />
+              </label>
+              <label class="kt-field kt-field-full">
+                <span>Kunci Enkripsi Baharu (min. 8 aksara) *</span>
+                <input type="password" name="newPassphrase" required minlength="8" autocomplete="new-password" placeholder="Masukkan kunci baharu..." />
+              </label>
+              <div id="admin-change-dbkey-result" class="kt-form-result" hidden></div>
+              <button type="submit" class="btn btn-primary">Kemas Kini Kunci Enkripsi Database</button>
+            </form>
+          </div>
+        </article>
+      </div>
+    `;
+  }
+
+  private bindAdminAdminsEvents(
+    _dbState: KaryaTechDatabaseState,
+    _currentAdmin: AdminUser,
+    handlers: AdminHandlers
+  ): void {
+    const accountsStatus = document.querySelector<HTMLElement>('#admin-accounts-status');
+    const showAccountsStatus = (msg: string): void => {
+      if (accountsStatus) {
+        accountsStatus.hidden = false;
+        accountsStatus.textContent = msg;
+      }
+    };
+
+    document.querySelectorAll<HTMLButtonElement>('.kt-toggle-admin').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.id);
+        if (!id) return;
+        try {
+          await handlers.onToggleAdminActive(id);
+        } catch (err) {
+          showAccountsStatus(err instanceof Error ? err.message : 'Gagal mengemas kini status.');
+        }
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.kt-del-admin').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.id);
+        if (!id) return;
+        try {
+          await handlers.onDeleteAdmin(id);
+        } catch (err) {
+          showAccountsStatus(err instanceof Error ? err.message : 'Gagal memadam admin.');
+        }
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.kt-pass-admin').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.id);
+        const username = btn.dataset.username ?? 'admin';
+        if (!id) return;
+        const nextPass = window.prompt(
+          `Masukkan kata laluan baharu untuk "${username}" (minimum 8 aksara):`
+        );
+        if (nextPass === null) return;
+        if (nextPass.length < 8) {
+          showAccountsStatus('Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.');
+          return;
+        }
+        try {
+          await handlers.onResetAdminPassword(id, nextPass);
+          showAccountsStatus(`Kata laluan untuk "${username}" berjaya dikemas kini dalam database.`);
+        } catch (err) {
+          showAccountsStatus(err instanceof Error ? err.message : 'Gagal menukar kata laluan.');
+        }
+      });
+    });
+
+    const createForm = document.querySelector<HTMLFormElement>('#admin-create-user-form');
+    const createResult = document.querySelector<HTMLElement>('#admin-create-user-result');
+    createForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (createResult) createResult.hidden = true;
+      const raw = Object.fromEntries(new FormData(createForm).entries());
+      try {
+        await handlers.onCreateAdmin({
+          username: String(raw.username ?? ''),
+          display_name: String(raw.display_name ?? ''),
+          password: String(raw.password ?? ''),
+          role: String(raw.role ?? 'admin') === 'superadmin' ? 'superadmin' : 'admin',
+        });
+      } catch (err) {
+        if (createResult) {
+          createResult.hidden = false;
+          createResult.textContent = err instanceof Error ? err.message : 'Gagal menambah admin.';
+        }
+      }
+    });
+
+    const dbKeyForm = document.querySelector<HTMLFormElement>('#admin-change-dbkey-form');
+    const dbKeyResult = document.querySelector<HTMLElement>('#admin-change-dbkey-result');
+    dbKeyForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (dbKeyResult) dbKeyResult.hidden = true;
+      const raw = Object.fromEntries(new FormData(dbKeyForm).entries());
+      try {
+        await handlers.onChangeDbPassphrase(
+          String(raw.currentPassphrase ?? ''),
+          String(raw.newPassphrase ?? '')
+        );
+        dbKeyForm.reset();
+        if (dbKeyResult) {
+          dbKeyResult.hidden = false;
+          dbKeyResult.textContent =
+            'Kunci enkripsi database berjaya ditukar! Sila muat turun fail karyatech.sqlite.enc yang baharu di Dashboard.';
+        }
+      } catch (err) {
+        if (dbKeyResult) {
+          dbKeyResult.hidden = false;
+          dbKeyResult.textContent = err instanceof Error ? err.message : 'Gagal menukar kunci enkripsi.';
+        }
+      }
     });
   }
 

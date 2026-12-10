@@ -1,6 +1,40 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+
+function encryptedSqliteVaultPlugin(): Plugin {
+  const encryptedDbPath = path.resolve(process.cwd(), 'database/karyatech.sqlite.enc');
+
+  return {
+    name: 'karyatech-encrypted-sqlite-vault',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const cleanUrl = (req.url ?? '').split('?')[0];
+        if (cleanUrl === '/database/karyatech.sqlite.enc' || cleanUrl.endsWith('/database/karyatech.sqlite.enc')) {
+          if (fs.existsSync(encryptedDbPath)) {
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader('Cache-Control', 'no-store');
+            fs.createReadStream(encryptedDbPath).pipe(res);
+            return;
+          }
+          res.statusCode = 404;
+          res.end('Encrypted vault not initialized.');
+          return;
+        }
+        next();
+      });
+    },
+    generateBundle() {
+      if (fs.existsSync(encryptedDbPath)) {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'database/karyatech.sqlite.enc',
+          source: fs.readFileSync(encryptedDbPath),
+        });
+      }
+    },
+  };
+}
 
 function readEnvExampleValue(key: string): string | undefined {
   const examplePath = path.resolve(process.cwd(), '.env.example');
@@ -38,6 +72,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base,
+    plugins: [encryptedSqliteVaultPlugin()],
     define: {
       'import.meta.env.VITE_MOBILE_NAV_MODE': JSON.stringify(mobileNavMode),
     },

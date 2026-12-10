@@ -29,8 +29,8 @@ function bootstrap(): void {
   }
 
   const router = new Router();
-  const sqliteService = new SqliteService();
   const encryptionService = new EncryptionService();
+  const sqliteService = new SqliteService(encryptionService);
   const homeView = new HomeView(root);
   const homeController = new HomeController(
     sqliteService,

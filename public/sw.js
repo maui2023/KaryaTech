@@ -43,6 +43,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (requestUrl.pathname.endsWith('.enc')) {
+    return;
+  }
+
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
