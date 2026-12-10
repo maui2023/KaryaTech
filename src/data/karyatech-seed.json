@@ -1,0 +1,40 @@
+{
+  "siteInfo": {
+    "hero_kicker": "Pentas Vibe Coder Malaysia · Software · Hardware · IoT",
+    "hero_title": "KaryaTech Malaysia",
+    "hero_lead": "Platform dan pentas rasmi untuk pembina dan vibe coder Malaysia mempersembahkan produk sebenar — daripada aplikasi web, AI, peranti IoT hingga inovasi IT — di hadapan komuniti, rakan strategik, dan pemain industri.",
+    "event_date": "Akan Diumumkan (2026)",
+    "event_venue": "Kuala Lumpur / Hibrid",
+    "makakami_desc": "Wakil MakaKami (makakami.com.my) akan menilai dan menyenaraikan produk software tempatan yang berpotensi ke dalam direktori MakaKami untuk pendedahan pasaran yang lebih luas.",
+    "mosc_desc": "Wakil Malaysian Open Source Club (MOSC) membantu memastikan kategori lesen sumber terbuka yang tepat (MIT, Apache 2.0, GPL) serta membuka ruang sumbangan daripada komuniti pembangun.",
+    "jerung_desc": "Barisan pelabur, pemilik syarikat, dan pemain industri hadir untuk melihat demo secara langsung dan berpeluang membeli, melabur, atau mengambil alih produk anda."
+  },
+  "guidelines": [
+    {
+      "id": 1,
+      "badge": "Vibe Coder",
+      "title": "Kriteria Produk & Demo Pentas",
+      "summary": "Terbuka kepada produk Software, Hardware, IoT, atau projek IT yang berfungsi (MVP/Prototaip). Penggunaan AI / vibe coding dialu-alukan, namun pembina wajib memahami cara produk beroperasi. Demo langsung (5 minit + 3 minit soal jawab) diutamakan berbanding slaid semata-mata.",
+      "sort_order": 1,
+      "updated_at": "2026-12-10 17:05:22"
+    },
+    {
+      "id": 2,
+      "badge": "MakaKami & MOSC",
+      "title": "Penyenaraian Produk & Lesen Open Source",
+      "summary": "MakaKami: Produk software yang memenuhi piawaian asas boleh disenaraikan di makakami.com.my. MOSC: Projek yang ingin dibuka sebagai Open Source akan dibantu oleh wakil MOSC untuk pemilihan lesen (MIT, Apache 2.0, GPLv3) dan aliran sumbangan komuniti.",
+      "sort_order": 2,
+      "updated_at": "2026-12-10 17:05:22"
+    },
+    {
+      "id": 3,
+      "badge": "Terma & IP",
+      "title": "Hak Milik Intelek & Rundingan Jerung",
+      "summary": "100% hak milik intelek (IP) kekal milik peserta. KaryaTech bertindak sebagai pemudah cara antara peserta dan Jerung/pelabur. Produk mestilah selamat, mematuhi undang-undang Malaysia, dan tidak mengandungi perisian hasad.",
+      "sort_order": 3,
+      "updated_at": "2026-12-10 17:05:22"
+    }
+  ],
+  "participants": [],
+  "audience": []
+}

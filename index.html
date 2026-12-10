@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ms" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="KaryaTech — Platform dan pentas rasmi untuk vibe coder Malaysia mempersembahkan produk Software, Hardware, IoT & IT bersama MakaKami, MOSC dan Pemain Industri."
+    />
+    <meta name="theme-color" content="#f8f9fa" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="KaryaTech" />
+    <title>KaryaTech — Pentas Vibe Coder Malaysia</title>
+    <link rel="icon" type="image/webp" href="/src/assets/laravel-logo.webp" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      try {
+        if (localStorage.getItem('karyatech-theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) themeMeta.setAttribute('content', '#212529');
+        }
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
