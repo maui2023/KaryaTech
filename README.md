@@ -1,10 +1,10 @@
-# Laravel-GIT
+# KaryaTech
 
 [Baca dalam Bahasa Melayu (README-MY.md)](README-MY.md)
 
-**Laravel-GIT** is a modern **TypeScript** web framework inspired by **Laravel's** clean architectural patterns and developer experience (*Routes*, *Controllers*, *Services*, *Models*, *Views*), engineered specifically for static hosting on **GitHub Pages**, powered by **GitHub Actions** CI/CD, ready as a **Progressive Web App (PWA)**, and integrated with an **encrypted SQLite3** workflow.
+**KaryaTech** is a modern **TypeScript** web platform inspired by **Laravel's** clean architectural patterns (*Routes*, *Controllers*, *Services*, *Models*, *Views*), engineered specifically for static hosting on **GitHub Pages**, powered by **GitHub Actions** CI/CD, ready as a **Progressive Web App (PWA)**, and integrated with an **encrypted SQLite3** workflow.
 
-🌐 **Live Demo:** [https://maui2023.github.io/Laravel-GIT](https://maui2023.github.io/Laravel-GIT)
+🌐 **Live Demo:** [https://maui2023.github.io/KaryaTech](https://maui2023.github.io/KaryaTech)
 
 ---
 
@@ -24,7 +24,7 @@
 ## 📁 Project Structure
 
 ```text
-laravel-git/
+KaryaTech/
 ├── database/
 │   └── schema.sql                  # SQLite3 schema (only encrypted karyatech.sqlite.enc is stored)
 ├── scripts/
@@ -41,7 +41,7 @@ laravel-git/
 ├── src/
 │   ├── assets/
 │   │   ├── laravel-hero.gif        # Landing page hero banner
-│   │   └── laravel-logo.webp       # Navbar & favicon brand logo
+│   │   └── logo.png                # Navbar, PWA icons & favicon brand logo
 │   ├── controllers/
 │   │   └── HomeController.ts       # Request & view orchestration
 │   ├── core/
@@ -76,10 +76,10 @@ laravel-git/
 Copy `.env.example` to `.env` (or edit `.env.example` directly for `VITE_MOBILE_NAV_MODE`) to customize the application:
 
 ```dotenv
-VITE_APP_NAME="Laravel-GIT"
+VITE_APP_NAME="KaryaTech"
 VITE_APP_VERSION="2027"
-VITE_DATA_MODE="sample"
-VITE_APP_TAGLINE="Serverless Laravel-Inspired TypeScript Framework for GitHub Pages"
+VITE_DATA_MODE="sqlite"
+VITE_APP_TAGLINE="Pentas Vibe Coder Malaysia — Software, Hardware, IoT & IT"
 # Mobile navigation mode: "bottom-nav" (default mobile bottom icon menu) | "burger" (animated dropdown)
 VITE_MOBILE_NAV_MODE="bottom-nav"
 ```
@@ -91,7 +91,7 @@ VITE_MOBILE_NAV_MODE="bottom-nav"
 
 ## 🔐 Security & Secret Management
 
-1. **Encrypted SQLite3 Vault (`database/karyatech.sqlite.enc`):** Plaintext `.sqlite` files are never committed to Git or bundled into `dist/`. The database is encrypted at rest using **AES-256-GCM + PBKDF2-SHA256** (`KTENC01` binary format) and contains an `admins` table with salted PBKDF2-SHA256 password hashes (zero hardcoded passwords in frontend code).
+1. **Encrypted SQLite3 Vault (`database/karyatech.sqlite.enc`):** Plaintext `.sqlite` files are never committed to Git or bundled into `dist/`. The database is encrypted at rest using **AES-256-GCM + PBKDF2-SHA256** (`KTENC02` per-admin key-wrapped binary format) and contains an `admins` table with salted PBKDF2-SHA256 password hashes (zero hardcoded passwords in frontend code).
 2. **CLI Vault Commands:**
    ```bash
    npm run db:init       # Create encrypted database/karyatech.sqlite.enc + first superadmin
@@ -139,8 +139,8 @@ Because GitHub Pages hosts static read-only files, public registration forms (`#
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/maui2023/Laravel-GIT.git
-cd Laravel-GIT
+git clone https://github.com/maui2023/KaryaTech.git
+cd KaryaTech
 
 # 2. (Optional) Create local environment config
 cp .env.example .env
@@ -163,4 +163,4 @@ npm run preview
 
 ## 📄 License
 
-This project is open-sourced under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE) ([GitHub GPL-3.0](https://github.com/maui2023/Laravel-GIT?tab=GPL-3.0-1-ov-file)).
+This project is open-sourced under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE) ([GitHub GPL-3.0](https://github.com/maui2023/KaryaTech?tab=GPL-3.0-1-ov-file)).

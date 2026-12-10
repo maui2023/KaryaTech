@@ -1,5 +1,5 @@
 import laravelHeroUrl from '../assets/laravel-hero.gif';
-import laravelLogoUrl from '../assets/laravel-logo.webp';
+import brandLogoUrl from '../assets/logo.png';
 import {
   type AdminUser,
   type AppMetadata,
@@ -225,7 +225,7 @@ const ADMIN_NAV_ITEMS: readonly AdminNavItemConfig[] = [
 ];
 
 /**
- * View layer responsible for rendering XSS-safe HTML templates for Laravel-GIT.
+ * View layer responsible for rendering XSS-safe HTML templates for KaryaTech.
  */
 export class HomeView {
   private readonly root: HTMLElement;
@@ -774,10 +774,10 @@ export class HomeView {
                 <span class="brand-logo-wrap">
                   <img
                     class="brand-logo"
-                    src="${laravelLogoUrl}"
+                    src="${brandLogoUrl}"
                     alt=""
-                    width="1118"
-                    height="790"
+                    width="428"
+                    height="403"
                   />
                 </span>
                 <span class="na-brand-text">${this.escapeHtml(metadata.appName)}</span>
@@ -2094,7 +2094,7 @@ export class HomeView {
     const content = `
       <div class="page-header">
         <div>
-          <h1>Laravel-GIT ${this.escapeHtml(metadata.version)} Architecture</h1>
+          <h1>KaryaTech ${this.escapeHtml(metadata.version)} Architecture</h1>
           <p class="page-subtitle">Modular TypeScript layers modeled after Laravel's MVC workflow.</p>
         </div>
         <a class="btn btn-outline-secondary btn-sm" href="#/">Back to Home</a>
@@ -2314,7 +2314,7 @@ export class HomeView {
                   id="crypto-plaintext"
                   class="form-control"
                   type="text"
-                  value="Laravel-GIT 2027 Sample Payload"
+                  value="KaryaTech 2027 Sample Payload"
                   required
                 />
               </div>
@@ -2430,10 +2430,10 @@ export class HomeView {
               <span class="brand-logo-wrap">
                 <img
                   class="brand-logo"
-                  src="${laravelLogoUrl}"
+                  src="${brandLogoUrl}"
                   alt=""
-                  width="1118"
-                  height="790"
+                  width="428"
+                  height="403"
                 />
               </span>
               <span id="brand-name">${this.escapeHtml(metadata.appName)}</span>

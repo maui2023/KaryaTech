@@ -1,4 +1,4 @@
-const CACHE_NAME = 'laravel-git-pwa-v1';
+const CACHE_NAME = 'karyatech-pwa-v1';
 const PRECACHE_URLS = [
   './',
   './index.html',

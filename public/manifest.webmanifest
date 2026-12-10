@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Laravel-GIT 2027",
-  "short_name": "Laravel-GIT",
-  "description": "Serverless Laravel-inspired TypeScript framework for GitHub Pages with GitHub Actions & encrypted SQLite3 workflow.",
+  "name": "KaryaTech 2027",
+  "short_name": "KaryaTech",
+  "description": "KaryaTech — Pentas Vibe Coder Malaysia dengan seni bina TypeScript statik & pangkalan data SQLite3 terenkripsi.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
