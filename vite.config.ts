@@ -76,6 +76,24 @@ export default defineConfig(({ mode }) => {
     readEnvExampleValue('VITE_GOOGLE_SHEETS_WEBAPP_URL') ??
     '';
 
+  const rsvpPortalUrl =
+    process.env.VITE_RSVP_PORTAL_URL ??
+    env.VITE_RSVP_PORTAL_URL ??
+    readEnvExampleValue('VITE_RSVP_PORTAL_URL') ??
+    'https://karyatechmy.github.io/RSVP';
+
+  const rsvpApiUrl =
+    process.env.VITE_RSVP_API_URL ??
+    env.VITE_RSVP_API_URL ??
+    readEnvExampleValue('VITE_RSVP_API_URL') ??
+    'https://script.google.com/macros/s/AKfycbwVQ8d6cBJ8U-xWZhu-eNqdSLO8xETOd3rgkPxZxqZqpZUABrt7ywUmTskhMzY2xD5dWw/exec';
+
+  const rsvpPublicJsonUrl =
+    process.env.VITE_RSVP_PUBLIC_JSON_URL ??
+    env.VITE_RSVP_PUBLIC_JSON_URL ??
+    readEnvExampleValue('VITE_RSVP_PUBLIC_JSON_URL') ??
+    'https://karyatechmy.github.io/data/rsvp-public.json';
+
   return {
     base,
     plugins: [encryptedSqliteVaultPlugin()],
@@ -84,6 +102,9 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_GOOGLE_SHEETS_WEBAPP_URL': JSON.stringify(
         googleSheetsWebappUrl
       ),
+      'import.meta.env.VITE_RSVP_PORTAL_URL': JSON.stringify(rsvpPortalUrl),
+      'import.meta.env.VITE_RSVP_API_URL': JSON.stringify(rsvpApiUrl),
+      'import.meta.env.VITE_RSVP_PUBLIC_JSON_URL': JSON.stringify(rsvpPublicJsonUrl),
     },
     build: {
       outDir: 'dist',

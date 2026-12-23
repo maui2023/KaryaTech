@@ -3,7 +3,9 @@ import { EncryptionService } from './core/EncryptionService';
 import { Router } from './core/Router';
 import { HomeController } from './controllers/HomeController';
 import { registerWebRoutes } from './routes/web';
+import { RsvpApiService } from './services/RsvpApiService';
 import { SqliteService } from './services/SqliteService';
+import { StoryService } from './services/StoryService';
 import { HomeView } from './views/HomeView';
 
 function registerServiceWorker(): void {
@@ -31,11 +33,15 @@ function bootstrap(): void {
   const router = new Router();
   const encryptionService = new EncryptionService();
   const sqliteService = new SqliteService(encryptionService);
+  const rsvpApiService = new RsvpApiService();
+  const storyService = new StoryService();
   const homeView = new HomeView(root);
   const homeController = new HomeController(
     sqliteService,
     encryptionService,
-    homeView
+    homeView,
+    rsvpApiService,
+    storyService
   );
 
   registerWebRoutes(router, homeController);

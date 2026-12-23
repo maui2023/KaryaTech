@@ -1,0 +1,42 @@
+[
+  {
+    "id": "story-04",
+    "kategori": "PENGUMUMAN // MEET & GRILL JAN 2027",
+    "tajuk": "Hala Tuju Baharu Meet & Grill: 3 Segmen (A/B/C) & Slot Khas Developer",
+    "tarikh": "23 Disember 2026",
+    "penulis": "Pengurusan KaryaTech Community",
+    "gambar": "assets/img/logo-with-text.jpg",
+    "ringkasan": "Sesi akan datang diperluaskan kepada Segment A (SME & Startup), Segment B (Tech & IoT), Segment C (Student IPT & Kids) serta Slot Khas Developer Senior.",
+    "kandungan": "Asas kami jelas: membudayakan Tech, AI & STEM kepada industri. Bagi sesi Meet & Grill Komuniti Vibe Coder Malaysia akan datang (sasaran pembukaan slot presenter: Januari 2027), kami membahagikan pembentangan kepada tiga segmen rasmi—Segment A (SME & Startup), Segment B (Tech & IoT), dan Segment C (Student IPT & Kids). Atas permintaan komuniti Senior Tech, kami turut membuka Slot Khas Developer supaya pentas ini tidak terhad kepada newbie vibe coder sahaja. Lebih banyak slot, audiens lebih besar, dan insya-Allah ruang lebih luas! Daftar mailing list WhatsApp (Wasapla.org) untuk menerima makluman automatik sebaik sahaja pendaftaran acara baharu dibuka."
+  },
+  {
+    "id": "story-01",
+    "kategori": "FASA 1 → 4 // KISAH KEJAYAAN",
+    "tajuk": "Bagaimana Prototaip Vibe Coding IoT Menembusi Demo Day Industri",
+    "tarikh": "10 Disember 2026",
+    "penulis": "Pasukan Editorial KaryaTech",
+    "gambar": "assets/img/logo-with-text.jpg",
+    "ringkasan": "Daripada sesi build-a-thon hujung minggu menggunakan ESP32 kepada sistem pemantauan tenaga kilang yang melepasi audit keselamatan MOSC.",
+    "kandungan": "Projek ini bermula sebagai MVP v0.1 dalam Fasa 1 (Vibe Sprint). Selepas melalui Fasa 2 (Tech Hardening) di mana kos BOM dikurangkan sebanyak 32% dan kod disemak di bawah lesen Apache 2.0, pasukan pembangun berjaya membentangkan demo langsung kepada dua CTO sektor pembuatan pada Demo Day Tertutup Trek A."
+  },
+  {
+    "id": "story-02",
+    "kategori": "TADBIR URUS MOSC // IP & LESEN",
+    "tajuk": "Mengapa Audit Lesen & Seni Bina Menjadi Kunci Keyakinan Funder",
+    "tarikh": "12 Disember 2026",
+    "penulis": "Panel Teknikal MOSC",
+    "gambar": "assets/img/logo-with-guide.jpg",
+    "ringkasan": "Pembeli industri tidak membeli kod rapuh; mereka melabur dalam aset IP yang bersih, selamat, dan sedia untuk diskalakan.",
+    "kandungan": "Salah satu halangan utama projek berbantukan AI ialah kekaburan hak milik dan kebergantungan pakej yang bercanggah lesen. Melalui 3 Syarat Minimum Gatekeeping KaryaTech, setiap projek disaring lebih awal supaya proses M&A, pelesenan white-label, atau permohonan geran universiti berjalan lancar."
+  },
+  {
+    "id": "story-03",
+    "kategori": "TREK B // UNIVERSITI & GERAN",
+    "tajuk": "Menghubungkan Inovasi Perkakasan Komuniti ke Makmal TRL 6–7",
+    "tarikh": "24 November 2026",
+    "penulis": "Rakan R&D KaryaTech",
+    "gambar": "assets/img/logo.png",
+    "ringkasan": "Pemadanan Principal Investigator (PI) membuka akses fasiliti ujian SIRIM, fabrikasi PCB, dan dana pra-pengkomersialan.",
+    "kandungan": "Bagi projek teknologi mendalam seperti pertanian pintar dan peranti perubatan, laluan R&D (Trek B) membolehkan pembangun komuniti berganding bahu bersama pensyarah universiti tempatan untuk menaik taraf tahap kesediaan teknologi daripada TRL 3–4 kepada TRL 6–7."
+  }
+]

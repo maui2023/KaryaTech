@@ -856,11 +856,12 @@ pre code {
 
 .bottom-nav-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
   list-style: none;
   margin: 0;
   padding: 0;
-  gap: 0.25rem;
+  gap: 0.1rem;
 }
 
 .bottom-nav-link {
@@ -868,15 +869,65 @@ pre code {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
-  padding: 0.4rem 0.25rem;
+  gap: 0.15rem;
+  padding: 0.35rem 0.12rem;
   border-radius: var(--radius);
   color: var(--text-secondary);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 500;
   line-height: 1.15;
   text-decoration: none;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.bottom-nav-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bottom-nav-item-center {
+  display: flex;
+  justify-content: center;
+}
+
+.bottom-nav-link-center {
+  width: 100%;
+  padding: 0.1rem 0.1rem 0.35rem;
+  margin-top: -1rem;
+  background-color: transparent;
+  color: var(--primary-text-emphasis);
+  font-weight: 600;
+}
+
+.bottom-nav-link-center:hover,
+.bottom-nav-link-center.active {
+  background-color: transparent;
+  color: var(--primary-text-emphasis);
+}
+
+.bottom-nav-link-center .bottom-nav-icon-wrap {
+  width: 2.7rem;
+  height: 2.7rem;
+  border-radius: 999px;
+  background-color: var(--primary);
+  color: #ffffff;
+  border: 3px solid var(--bg-surface);
+  box-shadow: 0 4px 12px rgba(13, 110, 253, 0.35);
+  margin-bottom: 0.15rem;
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bottom-nav-link-center.active .bottom-nav-icon-wrap,
+.bottom-nav-link-center:hover .bottom-nav-icon-wrap {
+  background-color: var(--primary-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(13, 110, 253, 0.42);
+}
+
+.bottom-nav-link-center svg {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .bottom-nav-link:hover {
@@ -988,10 +1039,15 @@ pre code {
     bottom: 0;
     z-index: 30;
     margin-top: auto;
+    overflow: visible;
     background-color: var(--bg-surface);
     border-top: 1px solid var(--border-color);
-    padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom));
+    padding: 0.25rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom));
     transition: background-color 0.2s ease, border-color 0.2s ease;
+  }
+
+  [data-mobile-nav='bottom-nav'] .site-main {
+    padding-bottom: 1.75rem;
   }
 
   .grid-3,
@@ -1719,4 +1775,434 @@ pre code {
     width: 100%;
     min-width: 0;
   }
+}
+
+/* ==========================================================================
+   KaryaTech Vibe-to-Value Pipeline, Live RSVP Events & Stories Styles
+   Light/Dark Mode Compatible (uses existing design tokens)
+   ========================================================================== */
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.kt-section-kicker {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--primary-text-emphasis);
+  margin-bottom: 0.25rem;
+}
+
+.kt-text-royal {
+  color: #003399;
+}
+
+[data-theme='dark'] .kt-text-royal {
+  color: #6ea8fe;
+}
+
+.kt-text-underline {
+  text-decoration: underline;
+  text-decoration-color: #ffcc00;
+  text-decoration-thickness: 4px;
+  text-underline-offset: 4px;
+}
+
+.kt-hero-caption {
+  margin-top: 0.5rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.kt-telemetry-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.25rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.kt-telemetry-strip dt {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  margin-bottom: 0.15rem;
+}
+
+.kt-telemetry-strip dd {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.kt-lang-pill {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.kt-pipeline-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.kt-phase-card {
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kt-phase-card:hover,
+.kt-phase-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+  outline: none;
+}
+
+.kt-phase-card.is-active {
+  border-color: #003399;
+  box-shadow: 0 0 0 2px rgba(0, 51, 153, 0.22);
+}
+
+[data-theme='dark'] .kt-phase-card.is-active {
+  border-color: #6ea8fe;
+  box-shadow: 0 0 0 2px rgba(110, 168, 254, 0.3);
+}
+
+.kt-phase-num {
+  font-weight: 700;
+  font-size: 0.78rem;
+  color: var(--primary-text-emphasis);
+}
+
+.kt-phase-sub {
+  margin: -0.25rem 0 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.kt-phase-gate {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.kt-phase-inspector {
+  border-left: 4px solid #003399;
+}
+
+[data-theme='dark'] .kt-phase-inspector {
+  border-left-color: #6ea8fe;
+}
+
+.kt-inspector-cols {
+  margin-top: 0.75rem;
+}
+
+.kt-ins-label {
+  font-size: 0.74rem;
+  letter-spacing: 0.05em;
+  color: var(--primary-text-emphasis);
+  margin: 0 0 0.35rem;
+}
+
+.kt-tracks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.kt-track-card.kt-track-a {
+  border-top: 4px solid #003399;
+}
+
+.kt-track-card.kt-track-b {
+  border-top: 4px solid #cc0000;
+}
+
+.kt-track-list {
+  margin: 0.75rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.kt-api-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.8rem;
+  margin-bottom: 1rem;
+  color: var(--text-secondary);
+}
+
+.kt-events-compact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.kt-events-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.kt-event-card {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.kt-event-thumb-wrap {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+
+.kt-event-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.kt-event-badge {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+}
+
+.kt-event-date-line {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary-text-emphasis);
+  margin-bottom: 0.35rem;
+}
+
+.kt-event-location {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0 0 0.5rem;
+}
+
+.kt-event-detail-card {
+  overflow: hidden;
+}
+
+.kt-event-detail-banner {
+  width: 100%;
+  max-height: 420px;
+  object-fit: cover;
+  display: block;
+  background-color: var(--bg-surface);
+}
+
+.kt-event-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  background-color: var(--bg-surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border-subtle);
+}
+
+.kt-event-meta-grid dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.kt-event-meta-grid dd {
+  margin: 0.15rem 0 0;
+  font-weight: 600;
+}
+
+.kt-event-description {
+  white-space: pre-line;
+  color: var(--text-primary);
+  line-height: 1.65;
+}
+
+.kt-speaker-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.kt-speaker-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid var(--border-color);
+}
+
+.kt-speaker-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--primary-subtle);
+  color: var(--primary-text-emphasis);
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+
+.kt-cta-banner {
+  background: linear-gradient(135deg, rgba(0, 51, 153, 0.06), rgba(204, 0, 0, 0.04));
+  border-color: var(--primary-border-subtle);
+}
+
+.kt-cta-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.kt-cta-qr {
+  flex-shrink: 0;
+  text-align: center;
+  padding: 0.75rem;
+  background: #ffffff;
+  color: #111111;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+}
+
+.kt-cta-qr img {
+  display: block;
+  margin: 0 auto 0.4rem;
+  border-radius: 4px;
+}
+
+.kt-cta-qr span {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.kt-story-card {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.kt-story-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+  background-color: var(--bg-surface);
+}
+
+.kt-story-modal-img {
+  width: 100%;
+  max-height: 300px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  margin-bottom: 1rem;
+}
+
+.kt-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(17, 24, 39, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.kt-modal-backdrop[hidden] {
+  display: none;
+}
+
+.kt-modal-dialog {
+  width: min(680px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 992px) {
+  .kt-pipeline-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .kt-pipeline-grid,
+  .kt-tracks-grid,
+  .kt-events-compact-grid,
+  .kt-events-grid,
+  .kt-event-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kt-cta-inner {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .kt-cta-inner .btn-group-row {
+    justify-content: center;
+  }
+
+  .kt-telemetry-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Meet & Grill 3-Segment & Developer Slot Styles */
+.kt-jan-badge {
+  font-size: 0.8rem;
+  padding: 0.45rem 0.75rem;
+  align-self: flex-start;
+}
+
+.kt-segments-grid {
+  margin-bottom: 1rem;
+}
+
+.kt-segment-card.kt-seg-a {
+  border-top: 4px solid #003399;
+}
+
+.kt-segment-card.kt-seg-b {
+  border-top: 4px solid #0dcaf0;
+}
+
+.kt-segment-card.kt-seg-c {
+  border-top: 4px solid #198754;
+}
+
+.kt-dev-slot-banner {
+  border-left: 4px solid #ffcc00;
+  background: linear-gradient(135deg, rgba(255, 204, 0, 0.08), rgba(0, 51, 153, 0.04));
+}
+
+.kt-dev-slot-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
 }

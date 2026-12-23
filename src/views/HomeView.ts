@@ -1,5 +1,7 @@
 import laravelHeroUrl from '../assets/laravel-hero.gif';
 import brandLogoUrl from '../assets/logo.png';
+import logoWithTextUrl from '../assets/logo-with-text.jpg';
+import whatsappQrUrl from '../assets/QR.png';
 import {
   type AdminUser,
   type AppMetadata,
@@ -9,7 +11,11 @@ import {
   type KaryaTechDatabaseState,
   type ParticipantSubmission,
   type RecordItem,
+  type RsvpEventItem,
+  type RsvpEventsResponse,
+  type RsvpLanguage,
   type SiteInfo,
+  type StoryItem,
 } from '../models/RecordModel';
 import {
   type AdminUnlockResult,
@@ -40,7 +46,13 @@ export interface AdminLoginHandlers {
 }
 
 export interface AdminHandlers {
+  rsvpPortalUrl: string;
+  rsvpApiUrl: string;
+  rsvpApiKey: string;
   onLogout: () => void;
+  onTestRsvpApi: () => Promise<RsvpEventsResponse>;
+  onSaveRsvpApiKey: (apiKey: string) => Promise<void>;
+  onFetchPublicRsvpExport: (apiKey: string) => Promise<RsvpEventsResponse>;
   onSaveSiteInfo: (info: SiteInfo) => Promise<void>;
   onSaveGuideline: (
     item: Omit<GuidelineItem, 'id' | 'updated_at'> & { id?: number }
@@ -72,6 +84,173 @@ export interface AdminHandlers {
 type ThemeMode = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'karyatech-theme';
+const LANG_STORAGE_KEY = 'kt_lang';
+
+interface PipelinePhaseContent {
+  num: string;
+  time: string;
+  badge: string;
+  title: string;
+  sub: string;
+  shortTitle: string;
+  shortDesc: string;
+  summary: string;
+  gate: string;
+  activity: string;
+  mosc: string;
+  deliverable: string;
+}
+
+const PIPELINE_PHASES: Record<RsvpLanguage, readonly PipelinePhaseContent[]> = {
+  my: [
+    {
+      num: 'FASA 01',
+      time: 'Minggu 1–4',
+      badge: 'FASA 01 // VIBE SPRINT',
+      title: 'Inkubasi & Validasi Pantas',
+      sub: 'Vibe Sprint',
+      shortTitle: '01 // Vibe Sprint (Minggu 1–4)',
+      shortDesc: 'Prototaip berfungsi (MVP v0.1) dengan boilerplate & pelesenan MOSC.',
+      summary:
+        'Pembangunan pantas menggunakan AI (Cursor, Claude, Windsurf) dan integrasi IoT (ESP32, Raspberry Pi) bagi membuktikan kebolehgunaan sebenar.',
+      gate: 'STATUS: MVP v0.1',
+      activity:
+        'Build-a-thon hujung minggu, sesi code-along AI (Cursor, Claude, Windsurf, dsb.), dan bengkel integrasi perkakasan/IoT (ESP32, Raspberry Pi).',
+      mosc:
+        'Menyediakan repositori kod sumber terbuka (open-source boilerplate), garis panduan pelesenan perisian (MIT, Apache 2.0), dan semakan seni bina asas agar kod AI tidak rapuh.',
+      deliverable:
+        'Prototaip berfungsi (MVP v0.1) yang boleh didemonstrasikan secara langsung dan repositori GitHub yang tersusun.',
+    },
+    {
+      num: 'FASA 02',
+      time: 'Bulan 2',
+      badge: 'FASA 02 // TECH HARDENING',
+      title: 'Pematangan & Penilaian Teknikal',
+      sub: 'Tech Hardening',
+      shortTitle: '02 // Tech Hardening (Bulan 2)',
+      shortDesc: 'Audit keselamatan, kos BOM & sandboxing bersama panel teknikal MOSC.',
+      summary:
+        'Audit keselamatan kod, pengoptimuman kos BOM perkakasan, UAT komuniti, dan sandboxing bersama panel teknikal MOSC & mentor industri.',
+      gate: 'STATUS: MVP v1.0',
+      activity:
+        'Audit keselamatan kod, pengoptimuman kos BOM (Bill of Materials) untuk produk IoT/hardware, dan ujian pengguna (UAT) dalam komuniti.',
+      mosc:
+        'MOSC & mentor industri menyaring projek berpotensi tinggi melalui panel teknikal dan menyediakan sandboxing (persekitaran ujian pelayan atau makmal perkakasan).',
+      deliverable:
+        'MVP v1.0 yang stabil, dokumentasi teknikal lengkap, dan video demo berdurasi 3 minit.',
+    },
+    {
+      num: 'FASA 03',
+      time: 'Bulan 3',
+      badge: 'FASA 03 // ECOSYSTEM MATCHING',
+      title: 'Penjajaran Pasaran & Pemadanan',
+      sub: 'Ecosystem Matching',
+      shortTitle: '03 // Ecosystem Matching (Bulan 3)',
+      shortDesc: 'Pemadanan Trek A (Demo Day CTO) atau Trek B (Penyelidik PI Universiti).',
+      summary:
+        'Projek yang lulus Fasa 2 disalurkan ke Trek A (Industri) untuk Demo Day Tertutup bersama CTO, atau Trek B (R&D) untuk pemadanan Principal Investigator (PI) universiti.',
+      gate: 'STATUS: GATEKEEPING LULUS',
+      activity:
+        'Pengasingan projek yang lulus Fasa 2 kepada Trek A (Industri: SaaS/automasi/IoT) atau Trek B (R&D: deep tech/perubatan/pertanian pintar).',
+      mosc:
+        'Menguruskan Demo Day Tertutup bersama CTO & pasukan perolehan industri, serta Sesi Pemadanan Penyelidik (Principal Investigator) bersama universiti & agensi geran (CRADLE, MDEC, MOSTI).',
+      deliverable:
+        'Pembentangan langsung (live demo) kepada pembeli industri atau kertas konsep bersama PI universiti.',
+    },
+    {
+      num: 'FASA 04',
+      time: 'Bulan 4+',
+      badge: 'FASA 04 // KOMERSIALISASI',
+      title: 'Realisasi & Komersialisasi',
+      sub: 'Commercialization',
+      shortTitle: '04 // Realisasi & Komersialisasi (Bulan 4+)',
+      shortDesc: 'IP Buyout, pelesenan white-label, acqui-hire, atau geran TRL 6–7.',
+      summary:
+        'Penutupan perjanjian IP Buyout, pelesenan white-label, acqui-hire, atau permohonan geran pra-pengkomersialan untuk melonjakkan TRL 3–4 ke TRL 6–7.',
+      gate: 'STATUS: KOMERSIAL / TRL 6–7',
+      activity:
+        'Penutupan perjanjian pengambilalihan IP, pelesenan white-label, penyerapan bakat (acqui-hire), atau permohonan geran pra-pengkomersialan.',
+      mosc:
+        'Memastikan pematuhan IP & lesen kekal telus semasa peralihan kepada syarikat korporat atau akses makmal pensijilan (SIRIM, fabrikasi PCB, ladang ujian).',
+      deliverable:
+        'Pulangan kewangan (IP Buyout / Royalti) atau kenaikan tahap TRL 3–4 ke TRL 6–7 dengan sokongan geran.',
+    },
+  ],
+  en: [
+    {
+      num: 'PHASE 01',
+      time: 'Weeks 1–4',
+      badge: 'PHASE 01 // VIBE SPRINT',
+      title: 'Rapid Incubation & Validation',
+      sub: 'Vibe Sprint',
+      shortTitle: '01 // Vibe Sprint (Weeks 1–4)',
+      shortDesc: 'Working prototype (MVP v0.1) with MOSC boilerplate & licensing.',
+      summary:
+        'Rapid AI-assisted builds (Cursor, Claude, Windsurf) and IoT integration (ESP32, Raspberry Pi) to prove real-world usability.',
+      gate: 'STATUS: MVP v0.1',
+      activity:
+        'Weekend build-a-thons, AI code-along sessions (Cursor, Claude, Windsurf, etc.), and hardware/IoT integration workshops (ESP32, Raspberry Pi).',
+      mosc:
+        'Provides open-source boilerplate repositories, software licensing guidelines (MIT, Apache 2.0), and foundational architecture reviews so AI-assisted code stays resilient.',
+      deliverable:
+        'A live-demonstrable working prototype (MVP v0.1) and a well-structured GitHub repository.',
+    },
+    {
+      num: 'PHASE 02',
+      time: 'Month 2',
+      badge: 'PHASE 02 // TECH HARDENING',
+      title: 'Tech Hardening & Assessment',
+      sub: 'Tech Hardening',
+      shortTitle: '02 // Tech Hardening (Month 2)',
+      shortDesc: 'Security audit, BOM cost optimization & sandboxing with MOSC technical panel.',
+      summary:
+        'Code security audits, BOM cost optimization, community UAT, and sandboxing with the MOSC technical panel & industry mentors.',
+      gate: 'STATUS: MVP v1.0',
+      activity:
+        'Code security audits, BOM (Bill of Materials) cost optimization for IoT/hardware products, and community user acceptance testing (UAT).',
+      mosc:
+        'MOSC & industry mentors screen high-potential projects via a technical panel and provide sandboxing (server testbeds or hardware labs).',
+      deliverable:
+        'A stable MVP v1.0, complete technical documentation, and a 3-minute demo video.',
+    },
+    {
+      num: 'PHASE 03',
+      time: 'Month 3',
+      badge: 'PHASE 03 // ECOSYSTEM MATCHING',
+      title: 'Market Alignment & Matching',
+      sub: 'Ecosystem Matching',
+      shortTitle: '03 // Ecosystem Matching (Month 3)',
+      shortDesc: 'Matching to Track A (CTO Demo Day) or Track B (University PI Researchers).',
+      summary:
+        'Phase 2 graduates are routed to Track A (Industry) for Closed Demo Day with CTOs, or Track B (R&D) for university Principal Investigator (PI) matching.',
+      gate: 'STATUS: GATEKEEPING PASSED',
+      activity:
+        'Routing Phase 2 graduates into Track A (Industry: SaaS/automation/IoT) or Track B (R&D: deep tech/medtech/smart agriculture).',
+      mosc:
+        'Organizes Closed Demo Days with CTOs & corporate procurement teams, plus Principal Investigator (PI) matching sessions with universities & grant agencies (CRADLE, MDEC, MOSTI).',
+      deliverable:
+        'Live demo presentation to industry buyers or a joint concept paper with a university PI.',
+    },
+    {
+      num: 'PHASE 04',
+      time: 'Month 4+',
+      badge: 'PHASE 04 // COMMERCIALIZATION',
+      title: 'Realization & Commercialization',
+      sub: 'Commercialization',
+      shortTitle: '04 // Realization & Commercialization (Month 4+)',
+      shortDesc: 'IP Buyout, white-label licensing, acqui-hire, or TRL 6–7 grants.',
+      summary:
+        'Closing IP Buyout agreements, white-label licensing, acqui-hire, or pre-commercialization grants to advance from TRL 3–4 to TRL 6–7.',
+      gate: 'STATUS: COMMERCIAL / TRL 6–7',
+      activity:
+        'Closing IP acquisition deals, white-label licensing, talent absorption (acqui-hire), or pre-commercialization grant applications.',
+      mosc:
+        'Ensures transparent IP & license compliance during corporate handover or certification lab access (SIRIM testing, PCB fabrication, testbeds).',
+      deliverable:
+        'Financial returns (IP Buyout / Royalties) or progression from TRL 3–4 to TRL 6–7 with grant backing.',
+    },
+  ],
+};
 
 const MALAYSIA_FLAG_SVG = `
   <svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -120,6 +299,26 @@ const NAV_ITEMS: readonly NavItemConfig[] = [
     `,
   },
   {
+    path: '/events',
+    label: 'Events',
+    shortLabel: 'Events',
+    iconSvg: `
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M3.5 0a.5.5 0 0 1 .5.5V1h8V.5a.5.5 0 0 1 1 0V1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h1V.5a.5.5 0 0 1 .5-.5M1 4v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V4z"/>
+      </svg>
+    `,
+  },
+  {
+    path: '/stories',
+    label: 'Stories',
+    shortLabel: 'Stories',
+    iconSvg: `
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M1 2.828c.885-.37 2.154-.769 3.388-.893 1.33-.134 2.458.063 3.112.752v9.746c-.935-.53-2.12-.603-3.213-.493-1.18.12-2.37.461-3.287.811zm7.5-.141c.654-.689 1.782-.886 3.112-.752 1.234.124 2.503.523 3.388.893v9.923c-.918-.35-2.107-.692-3.287-.81-1.094-.111-2.278-.039-3.213.492zM8 1.783C7.015.936 5.587.81 4.287.94c-1.514.153-3.042.672-3.994 1.105A.5.5 0 0 0 0 2.5v11a.5.5 0 0 0 .707.455c.882-.4 2.303-.881 3.68-1.02 1.409-.142 2.59.087 3.223.877a.5.5 0 0 0 .78 0c.633-.79 1.814-1.019 3.222-.877 1.378.139 2.8.62 3.681 1.02A.5.5 0 0 0 16 13.5v-11a.5.5 0 0 0-.293-.455c-.952-.433-2.48-.952-3.994-1.105C10.413.809 8.985.936 8 1.783"/>
+      </svg>
+    `,
+  },
+  {
     path: '/garis-panduan',
     label: 'Garis Panduan',
     shortLabel: 'Panduan',
@@ -137,16 +336,6 @@ const NAV_ITEMS: readonly NavItemConfig[] = [
     iconSvg: `
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6m2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0m4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4m-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10s-3.516.68-4.168 1.332c-.678.678-.83 1.418-.832 1.664z"/>
-      </svg>
-    `,
-  },
-  {
-    path: '/daftar-penonton',
-    label: 'Daftar Penonton',
-    shortLabel: 'Penonton',
-    iconSvg: `
-      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-        <path d="M7 14s-1 0-1-1 1-4 5-4 5 3 5 4-1 1-1 1zm4-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-5.784 6A2.24 2.24 0 0 1 5 13c0-1.355.68-2.75 1.936-3.72A6.3 6.3 0 0 0 5 9c-4 0-5 3-5 4s1 1 1 1zM4.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5"/>
       </svg>
     `,
   },
@@ -241,123 +430,430 @@ export class HomeView {
     this.applyTheme(this.readSavedTheme(), false);
   }
 
+  public getLanguage(): RsvpLanguage {
+    try {
+      return localStorage.getItem(LANG_STORAGE_KEY) === 'en' ? 'en' : 'my';
+    } catch {
+      return 'my';
+    }
+  }
+
+  private setLanguage(lang: RsvpLanguage): void {
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // Ignore storage failures
+    }
+    document.documentElement.lang = lang === 'en' ? 'en' : 'ms';
+  }
+
   /**
-   * Render the KaryaTech Landing Page.
+   * Render the KaryaTech Vibe-to-Value Pipeline Landing Page (Laravel-Git MVC shell).
    */
   public renderLanding(
     metadata: AppMetadata,
     records: RecordItem[],
-    siteInfo: SiteInfo
+    siteInfo: SiteInfo,
+    rsvpSnapshot: RsvpEventsResponse | null = null,
+    rsvpPortalUrl: string = 'https://karyatechmy.github.io/RSVP'
   ): void {
+    const lang = this.getLanguage();
+    const isEn = lang === 'en';
+    const phases = PIPELINE_PHASES[lang];
     const previewRecords = records.slice(0, 3);
+    const firstPhase = phases[0];
+
     const content = `
-      <section class="hero-panel">
+      <section class="hero-panel kt-hero-v2">
         <div>
-          <span class="hero-kicker">
+          <span class="hero-kicker mono">
             ${this.escapeHtml(siteInfo.hero_kicker)}
           </span>
           <h1 class="hero-title">
-            ${this.escapeHtml(siteInfo.hero_title)}
+            ${
+              isEn
+                ? 'From <span class="kt-text-royal">Vibe Coding</span> to <span class="kt-text-underline">Industry Assets</span> &amp; R&amp;D Grants.'
+                : 'Dari <span class="kt-text-royal">Vibe Coding</span> ke <span class="kt-text-underline">Aset Industri</span> &amp; Geran R&amp;D.'
+            }
           </h1>
           <p class="hero-lead">
-            ${this.escapeHtml(siteInfo.hero_lead)}
-          </p>
-          <p class="page-subtitle">
-            <strong>Tarikh:</strong> ${this.escapeHtml(siteInfo.event_date)} &middot;
-            <strong>Lokasi:</strong> ${this.escapeHtml(siteInfo.event_venue)}
+            ${this.escapeHtml(
+              isEn
+                ? 'KaryaTech structures community AI, SaaS, and IoT hardware projects through a disciplined 4-Phase framework—turning rapid prototypes into battle-tested assets for industry acquisition (M&A) or university & government pre-commercialization grants.'
+                : siteInfo.hero_lead
+            )}
           </p>
           <div class="btn-group-row">
-            <a class="btn btn-primary" href="#/daftar-peserta">Daftar Sebagai Peserta</a>
-            <a class="btn btn-outline-secondary" href="#/daftar-penonton">Daftar Sebagai Penonton</a>
-            <a class="btn btn-outline-secondary" href="#/garis-panduan">Terma &amp; Garis Panduan</a>
+            <a class="btn btn-primary" href="#pipeline-section">${isEn ? 'Explore 4-Phase Pipeline' : 'Teroka Pipeline 4 Fasa'}</a>
+            <a class="btn btn-outline-secondary" href="#/events">${isEn ? 'Live RSVP Events' : 'Acara RSVP Langsung'}</a>
+            <a class="btn btn-outline-secondary" href="#/daftar-peserta">${isEn ? 'Register Product' : 'Daftar Peserta'}</a>
           </div>
+          <dl class="kt-telemetry-strip" aria-label="Metrik Teras KaryaTech">
+            <div>
+              <dt class="mono">${isEn ? 'STRUCTURE' : 'STRUKTUR'}</dt>
+              <dd>${isEn ? '4 Controlled Phases' : '4 Fasa Terkawal'}</dd>
+            </div>
+            <div>
+              <dt class="mono">${isEn ? 'COMMERCIAL PATH' : 'LALUAN KOMERSIAL'}</dt>
+              <dd>${isEn ? '2 Tracks (Industry & R&D)' : '2 Trek (Industri & R&D)'}</dd>
+            </div>
+            <div>
+              <dt class="mono">${isEn ? 'READINESS LEVEL' : 'TAHAP KESEDIAAN'}</dt>
+              <dd>TRL 3–4 &rarr; TRL 6–7</dd>
+            </div>
+            <div>
+              <dt class="mono">${isEn ? 'GOVERNANCE' : 'TADBIR URUS'}</dt>
+              <dd>${isEn ? 'MOSC IP & License Audit' : 'Audit IP & Lesen MOSC'}</dd>
+            </div>
+          </dl>
         </div>
 
         <figure class="hero-media">
           <img
             class="hero-banner-img"
             src="${laravelHeroUrl}"
-            alt="KaryaTech Pentas Vibe Coder Malaysia"
+            alt="KaryaTech Laravel-Git Vibe-to-Value Pipeline"
             width="1280"
             height="720"
           />
+          <figcaption class="kt-hero-caption mono">
+            LARAVEL-GIT MVC &middot; DIRECT API: KARYATECHMY.GITHUB.IO/RSVP
+          </figcaption>
         </figure>
       </section>
 
-      <section class="stats-grid" aria-label="Ringkasan Program">
-        <div class="stat-card">
-          <div class="stat-label">Kategori Produk</div>
-          <div class="stat-value">Software / IoT / IT</div>
+      <section class="section-block" id="pipeline-section">
+        <div class="section-heading-row">
+          <div>
+            <span class="kt-section-kicker mono">01 // VIBE-TO-VALUE PIPELINE</span>
+            <h2>${isEn ? '4-Phase Product Empowerment Framework' : 'Rangka Kerja Pemerkasaan Produk 4 Fasa'}</h2>
+            <p class="page-subtitle">
+              ${
+                isEn
+                  ? 'Each project is systematically guided from AI-assisted code to technology assets passing technical, security, and IP reviews.'
+                  : 'Setiap projek dibimbing secara sistematik daripada kod berbantukan AI kepada aset teknologi yang melepasi semakan teknikal, keselamatan, dan pemilikan IP.'
+              }
+            </p>
+          </div>
+          <div class="kt-lang-pill" role="group" aria-label="Pilihan Bahasa">
+            <button type="button" class="btn btn-sm ${lang === 'my' ? 'btn-primary' : 'btn-outline-secondary'}" data-kt-lang="my">BM</button>
+            <button type="button" class="btn btn-sm ${lang === 'en' ? 'btn-primary' : 'btn-outline-secondary'}" data-kt-lang="en">EN</button>
+          </div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">Direktori Software</div>
-          <div class="stat-value">MakaKami</div>
+
+        <div class="kt-pipeline-grid" role="tablist" aria-label="Pilih Fasa Pipeline">
+          ${phases
+            .map(
+              (p, idx) => `
+            <article class="card kt-phase-card ${idx === 0 ? 'is-active' : ''}" role="tab" tabindex="0" aria-selected="${idx === 0 ? 'true' : 'false'}" data-phase-idx="${idx}">
+              <div class="card-header">
+                <span class="mono kt-phase-num">${this.escapeHtml(p.num)}</span>
+                <span class="badge badge-primary">${this.escapeHtml(p.time)}</span>
+              </div>
+              <div class="card-body">
+                <h3 class="card-title">${this.escapeHtml(p.title)}</h3>
+                <p class="kt-phase-sub"><em>${this.escapeHtml(p.sub)}</em></p>
+                <p class="card-text">${this.escapeHtml(p.summary)}</p>
+              </div>
+              <div class="card-footer">
+                <span class="mono kt-phase-gate">${this.escapeHtml(p.gate)}</span>
+              </div>
+            </article>
+          `
+            )
+            .join('')}
         </div>
-        <div class="stat-card">
-          <div class="stat-label">Lesen Open Source</div>
-          <div class="stat-value">MOSC</div>
+
+        <article class="card kt-phase-inspector" aria-live="polite">
+          <div class="card-header">
+            <span class="mono" id="kt-ins-badge">${this.escapeHtml(firstPhase?.badge ?? '')}</span>
+            <span class="badge badge-success" id="kt-ins-gate">${this.escapeHtml(firstPhase?.gate ?? '')}</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title" id="kt-ins-title">${this.escapeHtml(firstPhase?.title ?? '')}</h3>
+            <div class="grid-3 kt-inspector-cols">
+              <div>
+                <h4 class="mono kt-ins-label">${isEn ? 'CORE ACTIVITY' : 'AKTIVITI UTAMA'}</h4>
+                <p class="card-text" id="kt-ins-activity">${this.escapeHtml(firstPhase?.activity ?? '')}</p>
+              </div>
+              <div>
+                <h4 class="mono kt-ins-label">${isEn ? 'MOSC & INDUSTRY ROLE' : 'PERANAN MOSC & INDUSTRI'}</h4>
+                <p class="card-text" id="kt-ins-mosc">${this.escapeHtml(firstPhase?.mosc ?? '')}</p>
+              </div>
+              <div>
+                <h4 class="mono kt-ins-label">${isEn ? 'DELIVERABLE' : 'HASIL (DELIVERABLE)'}</h4>
+                <p class="card-text" id="kt-ins-deliverable">${this.escapeHtml(firstPhase?.deliverable ?? '')}</p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="section-block" id="segments-section">
+        <div class="section-heading-row">
+          <div>
+            <span class="kt-section-kicker mono">MEET &amp; GRILL // ${isEn ? 'NEW SEGMENTATION' : 'SEGMENTASI BAHARU'}</span>
+            <h2>${isEn ? 'Meet & Grill Segments & Developer Slot' : '3 Segmen Baharu Meet & Grill + Slot Khas Developer'}</h2>
+            <p class="page-subtitle">
+              ${
+                isEn
+                  ? 'Our core mission: embedding Tech, AI & STEM culture across the industry. Bigger slot, bigger audience, and hopefully a bigger space.'
+                  : 'Misi asas kami: membudayakan Tech, AI & STEM kepada industri. Lebih banyak slot, audiens lebih besar, dan insya-Allah ruang lebih luas.'
+              }
+            </p>
+          </div>
+          <span class="badge badge-warning kt-jan-badge">
+            ${isEn ? 'Presenter Slots: Opening Jan 2027' : 'Slot Presenter: Dibuka Jan 2027'}
+          </span>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">Pelabur &amp; Industri</div>
-          <div class="stat-value">Sesi Jerung</div>
+
+        <div class="grid-3 kt-segments-grid">
+          <article class="card kt-segment-card kt-seg-a">
+            <div class="card-header">
+              <span class="mono">SEGMENT A</span>
+              <span class="badge badge-primary">SME &amp; Startup</span>
+            </div>
+            <div class="card-body">
+              <h3 class="card-title">SME &amp; Startup</h3>
+              <p class="card-text">
+                ${
+                  isEn
+                    ? 'Business solutions, SaaS, operational automation, and market-ready products built to solve real SME and enterprise challenges.'
+                    : 'Solusi perniagaan, SaaS, automasi operasi, dan produk sedia pasaran untuk menyelesaikan masalah sebenar usahawan &amp; industri.'
+                }
+              </p>
+            </div>
+          </article>
+
+          <article class="card kt-segment-card kt-seg-b">
+            <div class="card-header">
+              <span class="mono">SEGMENT B</span>
+              <span class="badge badge-info">Tech &amp; IoT</span>
+            </div>
+            <div class="card-body">
+              <h3 class="card-title">Tech &amp; IoT</h3>
+              <p class="card-text">
+                ${
+                  isEn
+                    ? 'Hardware prototypes, embedded systems (ESP32/Raspberry Pi), applied AI, engineering tools, and industrial IoT integration.'
+                    : 'Perkakasan, sistem terbenam (ESP32/Raspberry Pi), AI teknikal, kejuruteraan, dan integrasi IoT untuk kegunaan industri.'
+                }
+              </p>
+            </div>
+          </article>
+
+          <article class="card kt-segment-card kt-seg-c">
+            <div class="card-header">
+              <span class="mono">SEGMENT C</span>
+              <span class="badge badge-success">Student IPT &amp; Kids</span>
+            </div>
+            <div class="card-body">
+              <h3 class="card-title">Student IPT &amp; Kids</h3>
+              <p class="card-text">
+                ${
+                  isEn
+                    ? 'University, polytechnic, and school projects spotlighting early exposure to AI, coding, and STEM—evaluated separately for learning & creativity.'
+                    : 'Projek pelajar IPT, politeknik &amp; sekolah bagi pendedahan awal AI, koding dan STEM—disaring khusus mengikut tahap pembelajaran &amp; kreativiti.'
+                }
+              </p>
+            </div>
+          </article>
+        </div>
+
+        <article class="card kt-dev-slot-banner">
+          <div class="card-body kt-dev-slot-inner">
+            <div>
+              <span class="badge badge-primary mono" style="margin-bottom: 0.4rem;">
+                ${isEn ? 'OPEN TO SENIOR TECH' : 'ATAS PERMINTAAN SENIOR TECH'}
+              </span>
+              <h3 class="card-title" style="margin-bottom: 0.25rem;">
+                ${isEn ? 'Dedicated Developer & Senior Tech Slot Now Open' : 'Slot Khas Developer Kini Diterima — Tidak Terhad Kepada Newbie Vibe Coder'}
+              </h3>
+              <p class="card-text">
+                ${
+                  isEn
+                    ? 'Experienced developers and engineers are welcome to present system architecture, technical deep dives, or open-source work within Segment A or B.'
+                    : 'Pembangun berpengalaman &amp; Senior Tech dialu-alukan menyertai pentas untuk berkongsi seni bina sistem, deep dive teknikal, atau projek open source dalam Segmen A atau B.'
+                }
+              </p>
+            </div>
+            <div class="btn-group-row">
+              <a class="btn btn-primary btn-sm" href="#/daftar-peserta">${isEn ? 'Register Presenter (Jan 2027)' : 'Daftar Presenter (Jan 2027)'}</a>
+              <a class="btn btn-outline-secondary btn-sm" href="#/garis-panduan">${isEn ? 'Read Segment Policy' : 'Polisi Segmen'}</a>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="section-block" id="tracks-section">
+        <div class="section-heading-row">
+          <div>
+            <span class="kt-section-kicker mono">02 // DUAL COMMERCIAL TRACKS</span>
+            <h2>${isEn ? 'Two High-Impact Pathway Tracks' : 'Dua Trek Laluan Berimpak Tinggi'}</h2>
+            <p class="page-subtitle">
+              ${
+                isEn
+                  ? 'Graduates of Phase 2 technical screening are routed directly to industry acquisition or grant-backed R&D maturation.'
+                  : 'Projek yang lulus saringan teknikal Fasa 2 disalurkan mengikut kesesuaian pasaran—sama ada terus ke perolehan industri atau pematangan R&D berteraskan geran.'
+              }
+            </p>
+          </div>
+          <div class="btn-group-row" role="group" aria-label="Tapis Trek">
+            <button type="button" class="btn btn-sm btn-primary" data-track-filter="all">${isEn ? 'Compare Both' : 'Semua Trek'}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-track-filter="a">${isEn ? 'Track A: Industry' : 'Trek A: Industri'}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-track-filter="b">${isEn ? 'Track B: R&D' : 'Trek B: R&D & Geran'}</button>
+          </div>
+        </div>
+
+        <div class="kt-tracks-grid">
+          <article class="card kt-track-card kt-track-a" data-track="a">
+            <div class="card-header">
+              <span class="mono">TREK A // ${isEn ? 'INDUSTRY PATH' : 'LALUAN INDUSTRI'}</span>
+              <span class="badge badge-primary">M&amp;A / Licensing</span>
+            </div>
+            <div class="card-body">
+              <h3 class="card-title">${isEn ? 'M&A, Procurement & Licensing' : 'M&A, Perolehan & Pelesenan'}</h3>
+              <p class="card-text">
+                ${
+                  isEn
+                    ? 'Designed for SaaS, automation, and commercial IoT solutions ready to reduce operational costs or increase enterprise revenue.'
+                    : 'Direka untuk penyelesaian SaaS, automasi, dan IoT komersial yang sedia menjimatkan kos operasi atau meningkatkan hasil korporat.'
+                }
+              </p>
+              <ul class="kt-track-list">
+                <li><strong>IP Buyout:</strong> ${isEn ? 'Lump-sum acquisition of code or hardware ownership.' : 'Pengambilalihan penuh kod atau reka bentuk perkakasan secara sekaligus.'}</li>
+                <li><strong>${isEn ? 'Licensing & Royalties:' : 'Pelesenan & Royalti:'}</strong> ${isEn ? 'White-label deployment with recurring fees.' : 'Pemasangan white-label dengan fi pelesenan berulang.'}</li>
+                <li><strong>Acqui-hire:</strong> ${isEn ? 'Builders absorbed into corporate innovation teams.' : 'Pembangun diserap masuk untuk menerajui unit inovasi syarikat.'}</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="card kt-track-card kt-track-b" data-track="b">
+            <div class="card-header">
+              <span class="mono">TREK B // ${isEn ? 'R&D PATH' : 'LALUAN R&D'}</span>
+              <span class="badge badge-warning">TRL 3–4 &rarr; 6–7</span>
+            </div>
+            <div class="card-body">
+              <h3 class="card-title">${isEn ? 'Universities, Grant Agencies & Deep Tech' : 'Universiti, Agensi Geran & Deep Tech'}</h3>
+              <p class="card-text">
+                ${
+                  isEn
+                    ? 'Designed for deep-tech innovations requiring scientific validation, laboratory facilities, certification, and pre-commercialization grants.'
+                    : 'Direka untuk inovasi teknologi mendalam yang memerlukan pengesahan saintifik, fasiliti makmal, pensijilan, dan geran pra-pengkomersialan.'
+                }
+              </p>
+              <ul class="kt-track-list">
+                <li><strong>${isEn ? 'PI Matching:' : 'Pemadanan PI:'}</strong> ${isEn ? 'University faculty appointed as joint Principal Investigators.' : 'Pelantikan pensyarah universiti sebagai Principal Investigator (PI) bersama.'}</li>
+                <li><strong>${isEn ? 'Pre-Commercialization Grants:' : 'Geran Pra-Pengkomersialan:'}</strong> CIP Spark/Sprint (CRADLE), MDEC, MOSTI.</li>
+                <li><strong>${isEn ? 'Labs & Certification:' : 'Akses Makmal & Pensijilan:'}</strong> ${isEn ? 'SIRIM testing, PCB fabrication, and testbeds to reach TRL 6–7.' : 'Ujian SIRIM, fabrikasi PCB, dan ladang ujian ke tahap TRL 6–7.'}</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section-block" id="live-events-section">
+        <div class="section-heading-row">
+          <div>
+            <span class="kt-section-kicker mono">03 // LIVE RSVP API &mdash; KARYATECHMY.GITHUB.IO/RSVP</span>
+            <h2>${isEn ? 'Upcoming & Active Events' : 'Acara Aktif (Sambungan Terus API RSVP)'}</h2>
+            <p class="page-subtitle">
+              ${
+                isEn
+                  ? 'Live event schedule and RSVP counts streamed directly from the karyatechmy.github.io/RSVP API.'
+                  : 'Jadual acara dan kiraan kehadiran RSVP ditarik secara langsung daripada API karyatechmy.github.io/RSVP.'
+              }
+            </p>
+          </div>
+          <div class="btn-group-row">
+            <a class="btn btn-primary btn-sm" href="#/events">${isEn ? 'All Events & Speakers' : 'Lihat Semua Acara'}</a>
+            <a class="btn btn-outline-secondary btn-sm" href="${this.escapeHtml(rsvpPortalUrl)}" target="_blank" rel="noopener noreferrer">${isEn ? 'Open RSVP Portal' : 'Portal RSVP'} &#8599;</a>
+          </div>
+        </div>
+        <div id="landing-rsvp-events">
+          ${this.buildLandingRsvpGridHtml(rsvpSnapshot, rsvpPortalUrl)}
         </div>
       </section>
 
       <section class="section-block">
         <div class="section-heading-row">
           <div>
-            <h2>3 Pilar Rakan Strategik KaryaTech</h2>
-            <p class="page-subtitle">Setiap produk yang dibentangkan mempunyai laluan jelas untuk berkembang.</p>
+            <span class="kt-section-kicker mono">04 // PROJECT GATEKEEPING</span>
+            <h2>${isEn ? '3 Minimum Quality Gatekeeping Criteria' : '3 Syarat Minimum Saringan Kualiti'}</h2>
+            <p class="page-subtitle">${isEn ? 'Required for all projects entering Phase 3 matching.' : 'Wajib dilepasi sebelum layak ke Fasa 3 bersama industri atau universiti.'}</p>
           </div>
+          <a class="btn btn-outline-secondary btn-sm" href="#/garis-panduan">${isEn ? 'Full Guidelines' : 'Terma & Panduan'}</a>
         </div>
         <div class="grid-3">
           <article class="card">
             <div class="card-header">
-              <span>Direktori Produk</span>
-              <span class="badge badge-primary">MakaKami</span>
+              <span>${isEn ? 'Gatekeeping' : 'Saringan'}</span>
+              <span class="badge badge-primary">${isEn ? 'CRITERIA 01' : 'KRITERIA 01'}</span>
             </div>
             <div class="card-body">
-              <h3 class="card-title">MakaKami (makakami.com.my)</h3>
-              <p class="card-text">
-                ${this.escapeHtml(siteInfo.makakami_desc)}
-              </p>
+              <h3 class="card-title">${isEn ? 'Real Problem Solving' : 'Penyelesaian Masalah Sebenar'}</h3>
+              <p class="card-text">${this.escapeHtml(siteInfo.makakami_desc)}</p>
             </div>
           </article>
 
           <article class="card">
             <div class="card-header">
-              <span>Sumber Terbuka</span>
-              <span class="badge badge-primary">MOSC</span>
+              <span>MOSC Governance</span>
+              <span class="badge badge-primary">${isEn ? 'CRITERIA 02' : 'KRITERIA 02'}</span>
             </div>
             <div class="card-body">
-              <h3 class="card-title">Malaysian Open Source Club</h3>
-              <p class="card-text">
-                ${this.escapeHtml(siteInfo.mosc_desc)}
-              </p>
+              <h3 class="card-title">${isEn ? 'IP & License Clarity' : 'Kejelasan Hak Milik (IP & Lesen)'}</h3>
+              <p class="card-text">${this.escapeHtml(siteInfo.mosc_desc)}</p>
             </div>
           </article>
 
           <article class="card">
             <div class="card-header">
-              <span>Pelaburan &amp; Akuisisi</span>
-              <span class="badge badge-primary">Jerung</span>
+              <span>Demo Ready</span>
+              <span class="badge badge-primary">${isEn ? 'CRITERIA 03' : 'KRITERIA 03'}</span>
             </div>
             <div class="card-body">
-              <h3 class="card-title">Jerung &amp; Pemain Industri</h3>
-              <p class="card-text">
-                ${this.escapeHtml(siteInfo.jerung_desc)}
-              </p>
+              <h3 class="card-title">${isEn ? 'Physical / Digital Proof' : 'Bukti Konsep Fizikal / Digital'}</h3>
+              <p class="card-text">${this.escapeHtml(siteInfo.jerung_desc)}</p>
             </div>
           </article>
         </div>
       </section>
+
+      <section class="section-block">
+        <article class="card kt-cta-banner">
+          <div class="card-body kt-cta-inner">
+            <div>
+              <span class="kt-section-kicker mono">INDUSTRY &amp; R&amp;D PARTNERSHIP</span>
+              <h2>${isEn ? 'Interested in Closed Demo Day or R&D Matching?' : 'Berminat Menyertai Demo Day Tertutup atau Pemadanan R&D?'}</h2>
+              <p class="page-subtitle" style="margin-bottom: 1rem;">
+                ${
+                  isEn
+                    ? 'We welcome CTOs, corporate procurement teams, grant agencies, and university researchers to review MOSC-vetted KaryaTech cohorts.'
+                    : 'Kami mengalu-alukan CTO, pasukan perolehan korporat, agensi geran, dan penyelidik universiti untuk meninjau kohort projek KaryaTech yang telah disaring oleh MOSC.'
+                }
+              </p>
+              <div class="btn-group-row">
+                <a class="btn btn-primary" href="#/daftar-peserta">${isEn ? 'Register as Presenter (Jan 2027)' : 'Daftar Presenter (Jan 2027)'}</a>
+                <a class="btn btn-outline-secondary" href="#/daftar-penonton">${isEn ? 'Join WhatsApp Event Alerts' : 'Mailing List Event (WhatsApp)'}</a>
+                <a class="btn btn-outline-secondary" href="mailto:karyatech.my@gmail.com?subject=KaryaTech%20Partnership">karyatech.my@gmail.com</a>
+              </div>
+            </div>
+            <div class="kt-cta-qr">
+              <img src="${whatsappQrUrl}" alt="Imbas QR untuk sertai Group WhatsApp KaryaTech" width="144" height="144" loading="lazy" />
+              <span class="mono">${isEn ? 'SCAN TO WHATSAPP GROUP' : 'IMBAS KE GROUP WHATSAPP'}</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
       <section class="section-block">
         <div class="section-heading-row">
           <div>
-            <h2>Contoh Produk &amp; Projek Showcase</h2>
-            <p class="page-subtitle">Antara produk software, hardware, dan IoT yang dibina oleh komuniti vibe coder.</p>
+            <h2>${isEn ? 'Featured Project Showcase (Laravel-Git)' : 'Contoh Produk & Projek Showcase'}</h2>
+            <p class="page-subtitle">${isEn ? 'Community software, hardware, and IoT prototypes built in KaryaTech.' : 'Antara produk software, hardware, dan IoT yang dibina oleh komuniti vibe coder.'}</p>
           </div>
-          <a class="btn btn-outline-secondary btn-sm" href="#/records">Lihat Semua Produk</a>
+          <a class="btn btn-outline-secondary btn-sm" href="#/records">${isEn ? 'View All Projects' : 'Lihat Semua Produk'}</a>
         </div>
         <div class="grid-3">
           ${previewRecords.map((record) => this.renderRecordCard(record)).join('')}
@@ -365,8 +861,577 @@ export class HomeView {
       </section>
     `;
 
-    document.title = 'KaryaTech — Pentas Vibe Coder Malaysia';
+    document.title = 'KaryaTech Community — Vibe-to-Value Pipeline | Laravel-Git';
     this.renderShell(metadata, '/', content);
+
+    // Bind language switcher on landing
+    this.root.querySelectorAll<HTMLButtonElement>('[data-kt-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextLang: RsvpLanguage = btn.dataset.ktLang === 'en' ? 'en' : 'my';
+        this.setLanguage(nextLang);
+        this.renderLanding(metadata, records, siteInfo, rsvpSnapshot, rsvpPortalUrl);
+      });
+    });
+
+    // Bind interactive 4-phase pipeline selector
+    const selectPhase = (idx: number): void => {
+      const p = phases[idx];
+      if (!p) return;
+      this.root.querySelectorAll<HTMLElement>('[data-phase-idx]').forEach((card) => {
+        const active = Number(card.dataset.phaseIdx) === idx;
+        card.classList.toggle('is-active', active);
+        card.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      const setText = (id: string, val: string): void => {
+        const el = this.root.querySelector<HTMLElement>(`#${id}`);
+        if (el) el.textContent = val;
+      };
+      setText('kt-ins-badge', p.badge);
+      setText('kt-ins-gate', p.gate);
+      setText('kt-ins-title', p.title);
+      setText('kt-ins-activity', p.activity);
+      setText('kt-ins-mosc', p.mosc);
+      setText('kt-ins-deliverable', p.deliverable);
+    };
+
+    this.root.querySelectorAll<HTMLElement>('[data-phase-idx]').forEach((card) => {
+      card.addEventListener('click', () => selectPhase(Number(card.dataset.phaseIdx ?? '0')));
+      card.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          selectPhase(Number(card.dataset.phaseIdx ?? '0'));
+        }
+      });
+    });
+
+    // Bind track filter
+    this.root.querySelectorAll<HTMLButtonElement>('[data-track-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const filter = btn.dataset.trackFilter ?? 'all';
+        this.root.querySelectorAll<HTMLButtonElement>('[data-track-filter]').forEach((b) => {
+          b.classList.toggle('btn-primary', b === btn);
+          b.classList.toggle('btn-outline-secondary', b !== btn);
+        });
+        this.root.querySelectorAll<HTMLElement>('[data-track]').forEach((card) => {
+          card.hidden = filter !== 'all' && card.dataset.track !== filter;
+        });
+      });
+    });
+
+    // Smooth scroll for pipeline anchor inside hash SPA
+    this.root.querySelector<HTMLAnchorElement>('a[href="#pipeline-section"]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.root.querySelector('#pipeline-section')?.scrollIntoView({ behavior: 'smooth' });
+    });
+  }
+
+  public updateLandingRsvpEvents(
+    response: RsvpEventsResponse,
+    rsvpPortalUrl: string
+  ): void {
+    const container = this.root.querySelector<HTMLElement>('#landing-rsvp-events');
+    if (container) {
+      container.innerHTML = this.buildLandingRsvpGridHtml(response, rsvpPortalUrl);
+    }
+  }
+
+  private buildLandingRsvpGridHtml(
+    response: RsvpEventsResponse | null,
+    rsvpPortalUrl: string
+  ): string {
+    if (!response) {
+      return `
+        <div class="alert alert-info">
+          Sedang menyambung secara langsung ke API <code>${this.escapeHtml(rsvpPortalUrl)}</code>...
+        </div>
+      `;
+    }
+
+    if (response.events.length === 0) {
+      return `
+        <div class="alert alert-warning">
+          ${this.escapeHtml(response.error || 'Tiada acara aktif ditemui daripada API RSVP buat masa ini.')}
+        </div>
+      `;
+    }
+
+    const preview = response.events.slice(0, 4);
+    const sourceBadge =
+      response.source === 'live-api'
+        ? '<span class="badge badge-success">LIVE API</span>'
+        : response.source === 'public-json'
+          ? '<span class="badge badge-warning">PUBLIC JSON</span>'
+          : '<span class="badge badge-warning">CACHE</span>';
+
+    return `
+      <div class="kt-api-meta mono">
+        ${sourceBadge}
+        <span>Jumlah RSVP Aktif: <strong>${response.summary.confirmed} Hadir</strong> &middot; ${response.summary.maybe} Mungkin &middot; ${response.summary.total} Rekod</span>
+      </div>
+      <div class="kt-events-compact-grid">
+        ${preview.map((ev) => this.renderRsvpEventCard(ev)).join('')}
+      </div>
+    `;
+  }
+
+  /**
+   * Render the live Events directory connected directly to karyatechmy.github.io/RSVP API.
+   */
+  public renderEvents(
+    metadata: AppMetadata,
+    response: RsvpEventsResponse,
+    options: {
+      portalUrl: string;
+      apiUrl: string;
+      isLoading?: boolean;
+      onRefresh: () => Promise<void>;
+    }
+  ): void {
+    const sourceLabel =
+      response.source === 'live-api'
+        ? 'LIVE API (Direct)'
+        : response.source === 'public-json'
+          ? 'Public JSON Fallback'
+          : response.source === 'cache'
+            ? 'Offline Cache'
+            : options.isLoading
+              ? 'Menyambung...'
+              : 'Tiada Sambungan';
+
+    const content = `
+      <section class="section-block">
+        <div class="section-heading-row">
+          <div>
+            <span class="kt-section-kicker mono">02 // KALENDAR &amp; DEMO DAY (DIRECT API)</span>
+            <h1>Senarai Acara KaryaTech</h1>
+            <p class="page-subtitle">
+              Data ditarik secara langsung daripada API
+              <a href="${this.escapeHtml(options.portalUrl)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(options.portalUrl)}</a>.
+            </p>
+          </div>
+          <div class="btn-group-row">
+            <button type="button" id="rsvp-refresh-btn" class="btn btn-primary btn-sm">Refresh API Langsung</button>
+            <a class="btn btn-outline-secondary btn-sm" href="#/daftar-penonton">Notifikasi WhatsApp Event</a>
+            <a class="btn btn-outline-secondary btn-sm" href="${this.escapeHtml(options.portalUrl)}" target="_blank" rel="noopener noreferrer">Buka Portal RSVP &#8599;</a>
+          </div>
+        </div>
+
+        <section class="stats-grid" aria-label="Ringkasan RSVP">
+          <div class="stat-card">
+            <div class="stat-label">Sumber Data</div>
+            <div class="stat-value" style="font-size: 1.05rem;">${this.escapeHtml(sourceLabel)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Acara Aktif</div>
+            <div class="stat-value">${response.events.length}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Hadir (Disahkan)</div>
+            <div class="stat-value">${response.summary.confirmed}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Mungkin / Jumlah</div>
+            <div class="stat-value">${response.summary.maybe} / ${response.summary.total}</div>
+          </div>
+        </section>
+
+        <div class="search-bar">
+          <input
+            type="search"
+            id="events-search-input"
+            class="form-control"
+            placeholder="Cari nama acara, lokasi, atau speaker / panel..."
+            autocomplete="off"
+          />
+          <span class="badge badge-primary" id="events-result-count">${response.events.length} acara</span>
+        </div>
+
+        ${
+          response.error && response.events.length === 0
+            ? `<div class="alert alert-warning">${this.escapeHtml(response.error)}</div>`
+            : ''
+        }
+
+        <div id="events-grid-container" class="kt-events-grid">
+          ${
+            options.isLoading && response.events.length === 0
+              ? '<div class="alert alert-info">Memuatkan acara terkini daripada API RSVP...</div>'
+              : response.events.map((ev) => this.renderRsvpEventCard(ev, true)).join('')
+          }
+        </div>
+      </section>
+    `;
+
+    document.title = 'Events (Live RSVP API) — KaryaTech';
+    this.renderShell(metadata, '/events', content);
+
+    const refreshBtn = this.root.querySelector<HTMLButtonElement>('#rsvp-refresh-btn');
+    refreshBtn?.addEventListener('click', async () => {
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = 'Menyegerakkan...';
+      await options.onRefresh();
+    });
+
+    const searchInput = this.root.querySelector<HTMLInputElement>('#events-search-input');
+    const gridContainer = this.root.querySelector<HTMLElement>('#events-grid-container');
+    const countBadge = this.root.querySelector<HTMLElement>('#events-result-count');
+
+    searchInput?.addEventListener('input', () => {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = !q
+        ? response.events
+        : response.events.filter((ev) => {
+            const speakerText = ev.speakers
+              .map((s) => `${s.name} ${s.title} ${s.presentation_title}`)
+              .join(' ');
+            return `${ev.event_name} ${ev.location} ${ev.description} ${speakerText}`
+              .toLowerCase()
+              .includes(q);
+          });
+
+      if (countBadge) {
+        countBadge.textContent = `${filtered.length} acara`;
+      }
+      if (gridContainer) {
+        gridContainer.innerHTML =
+          filtered.length > 0
+            ? filtered.map((ev) => this.renderRsvpEventCard(ev, true)).join('')
+            : '<div class="alert alert-info">Tiada acara sepadan dengan carian anda.</div>';
+      }
+    });
+  }
+
+  /**
+   * Render a single live RSVP Event detail page with speakers & direct registration link.
+   */
+  public renderEventDetail(
+    metadata: AppMetadata,
+    event: RsvpEventItem | null,
+    eventId: string,
+    portalUrl: string
+  ): void {
+    if (!event) {
+      const content = `
+        <div class="alert alert-warning">
+          <h1 style="font-size: 1.4rem; margin-bottom: 0.5rem;">Acara Tidak Ditemui</h1>
+          <p>Acara dengan ID <code>${this.escapeHtml(eventId)}</code> tidak ditemui daripada API RSVP.</p>
+          <div class="btn-group-row">
+            <a class="btn btn-primary btn-sm" href="#/events">Kembali ke Senarai Acara</a>
+            <a class="btn btn-outline-secondary btn-sm" href="${this.escapeHtml(portalUrl)}" target="_blank" rel="noopener noreferrer">Buka Portal RSVP &#8599;</a>
+          </div>
+        </div>
+      `;
+      document.title = 'Acara Tidak Ditemui — KaryaTech';
+      this.renderShell(metadata, '/events', content);
+      return;
+    }
+
+    const bannerUrl = event.image_url || event.media_override_url || logoWithTextUrl;
+    const capacityText =
+      event.max_capacity > 0
+        ? `${event.counts.going} Hadir / ${event.max_capacity} maks`
+        : `${event.counts.going} Hadir`;
+    const timeText = event.event_end_time
+      ? `${event.event_time} - ${event.event_end_time}`
+      : event.event_time;
+
+    const content = `
+      <section class="section-block">
+        <div class="btn-group-row" style="margin-bottom: 1rem;">
+          <a class="btn btn-outline-secondary btn-sm" href="#/events">&larr; Semua Acara</a>
+          <a class="btn btn-primary btn-sm" href="${this.escapeHtml(event.link_rsvp)}" target="_blank" rel="noopener noreferrer">RSVP Sekarang di Portal &#8599;</a>
+          ${
+            event.maps_url
+              ? `<a class="btn btn-outline-secondary btn-sm" href="${this.escapeHtml(event.maps_url)}" target="_blank" rel="noopener noreferrer">Pin Lokasi (Google Maps) &#8599;</a>`
+              : ''
+          }
+        </div>
+
+        <article class="card kt-event-detail-card">
+          <img
+            src="${this.escapeHtml(bannerUrl)}"
+            alt="${this.escapeHtml(event.event_name)}"
+            class="kt-event-detail-banner"
+          />
+          <div class="card-body">
+            <div class="btn-group-row" style="margin-bottom: 0.75rem;">
+              <span class="badge badge-success">${this.escapeHtml(event.status || 'ACTIVE')}</span>
+              <span class="badge badge-primary">${this.escapeHtml(capacityText)}</span>
+              <span class="badge badge-warning">${event.counts.maybe} Mungkin</span>
+            </div>
+            <h1>${this.escapeHtml(event.event_name)}</h1>
+            <dl class="kt-event-meta-grid">
+              <div>
+                <dt class="mono">TARIKH</dt>
+                <dd>${this.escapeHtml(event.event_date || 'Akan Diumumkan')}</dd>
+              </div>
+              <div>
+                <dt class="mono">MASA</dt>
+                <dd>${this.escapeHtml(timeText || '-')}</dd>
+              </div>
+              <div>
+                <dt class="mono">LOKASI</dt>
+                <dd>${this.escapeHtml(event.location || '-')}</dd>
+              </div>
+              <div>
+                <dt class="mono">KEHADIRAN LIVE</dt>
+                <dd>${event.counts.going} Hadir &middot; ${event.counts.maybe} Mungkin &middot; ${event.counts.total} Jumlah</dd>
+              </div>
+            </dl>
+            <div class="kt-event-description">${this.escapeHtml(event.description)}</div>
+          </div>
+        </article>
+      </section>
+
+      ${
+        event.speakers.length > 0
+          ? `
+        <section class="section-block">
+          <h2>Barisan Speaker &amp; Panel</h2>
+          <div class="grid-3">
+            ${event.speakers
+              .map(
+                (sp) => `
+              <article class="card kt-speaker-card">
+                <div class="card-body">
+                  <div class="kt-speaker-header">
+                    ${
+                      sp.image_url
+                        ? `<img src="${this.escapeHtml(sp.image_url)}" alt="${this.escapeHtml(sp.name)}" class="kt-speaker-avatar" loading="lazy" />`
+                        : `<div class="kt-speaker-avatar kt-speaker-placeholder">${this.escapeHtml((sp.name || '?').slice(0, 1).toUpperCase())}</div>`
+                    }
+                    <div>
+                      <h3 class="card-title" style="margin-bottom: 0.15rem;">${this.escapeHtml(sp.name)}</h3>
+                      <span class="badge badge-primary">${this.escapeHtml(sp.title || sp.speaker_type)}</span>
+                    </div>
+                  </div>
+                  ${sp.presentation_title ? `<p class="card-text" style="margin-top: 0.75rem;"><strong>Topik:</strong> ${this.escapeHtml(sp.presentation_title)}</p>` : ''}
+                  ${sp.bio ? `<p class="card-text">${this.escapeHtml(sp.bio)}</p>` : ''}
+                  <div class="btn-group-row" style="margin-top: 0.75rem;">
+                    ${sp.presentation_slide_url ? `<a class="btn btn-outline-secondary btn-sm" href="${this.escapeHtml(sp.presentation_slide_url)}" target="_blank" rel="noopener noreferrer">Slaid &#8599;</a>` : ''}
+                    ${sp.presentation_video_url ? `<a class="btn btn-outline-secondary btn-sm" href="${this.escapeHtml(sp.presentation_video_url)}" target="_blank" rel="noopener noreferrer">Video &#8599;</a>` : ''}
+                  </div>
+                </div>
+              </article>
+            `
+              )
+              .join('')}
+          </div>
+        </section>
+      `
+          : ''
+      }
+    `;
+
+    document.title = `${event.event_name} — KaryaTech Events`;
+    this.renderShell(metadata, '/events', content);
+  }
+
+  private renderRsvpEventCard(ev: RsvpEventItem, detailed: boolean = false): string {
+    const imgUrl = ev.image_url || ev.media_override_url || logoWithTextUrl;
+    const capacity =
+      ev.max_capacity > 0
+        ? `${ev.counts.going} Hadir / ${ev.max_capacity} maks`
+        : `${ev.counts.going} Hadir`;
+    const timeText = ev.event_end_time
+      ? `${ev.event_time} - ${ev.event_end_time}`
+      : ev.event_time;
+    const shortDesc =
+      ev.description.length > (detailed ? 190 : 120)
+        ? `${ev.description.slice(0, detailed ? 190 : 120)}...`
+        : ev.description;
+
+    return `
+      <article class="card kt-event-card">
+        <div class="kt-event-thumb-wrap">
+          <img
+            src="${this.escapeHtml(imgUrl)}"
+            alt="${this.escapeHtml(ev.event_name)}"
+            class="kt-event-thumb"
+            loading="lazy"
+          />
+          <span class="badge badge-success kt-event-badge">${this.escapeHtml(ev.status || 'ACTIVE')}</span>
+        </div>
+        <div class="card-body">
+          <div class="mono kt-event-date-line">
+            ${this.escapeHtml(ev.event_date || 'TBA')}${timeText ? ` &middot; ${this.escapeHtml(timeText)}` : ''}
+          </div>
+          <h3 class="card-title">
+            <a href="#/events/${encodeURIComponent(ev.event_id)}">${this.escapeHtml(ev.event_name)}</a>
+          </h3>
+          <p class="kt-event-location">${this.escapeHtml(ev.location || '-')}</p>
+          <p class="card-text">${this.escapeHtml(shortDesc)}</p>
+          <div class="btn-group-row" style="margin-top: 0.5rem;">
+            <span class="badge badge-primary">${this.escapeHtml(capacity)}</span>
+            ${ev.counts.maybe > 0 ? `<span class="badge badge-warning">${ev.counts.maybe} Mungkin</span>` : ''}
+            ${ev.speakers.length > 0 ? `<span class="badge badge-info">${ev.speakers.length} Speaker</span>` : ''}
+          </div>
+        </div>
+        <div class="card-footer">
+          <a class="btn btn-outline-secondary btn-sm" href="#/events/${encodeURIComponent(ev.event_id)}">Butiran Penuh</a>
+          <a class="btn btn-primary btn-sm" href="${this.escapeHtml(ev.link_rsvp)}" target="_blank" rel="noopener noreferrer">RSVP &#8599;</a>
+        </div>
+      </article>
+    `;
+  }
+
+  /**
+   * Render Stories & Case Studies synced from karyatechmy.github.io.
+   */
+  public renderStories(
+    metadata: AppMetadata,
+    initialStories: StoryItem[],
+    loadByLang: (lang: RsvpLanguage) => StoryItem[]
+  ): void {
+    const lang = this.getLanguage();
+    const isEn = lang === 'en';
+    const stories = initialStories;
+
+    const content = `
+      <section class="section-block">
+        <div class="section-heading-row">
+          <div>
+            <span class="kt-section-kicker mono">03 // ${isEn ? 'STORIES & CASE STUDIES' : 'KISAH & KAJIAN KES'}</span>
+            <h1>${isEn ? 'KaryaTech Stories & Insights' : 'Stories & Insights KaryaTech'}</h1>
+            <p class="page-subtitle">
+              ${
+                isEn
+                  ? 'Cohort project highlights, MOSC IP governance, and industry/R&D matching progress.'
+                  : 'Sorotan projek kohort, tadbir urus IP MOSC, dan perkembangan pemadanan industri serta R&D.'
+              }
+            </p>
+          </div>
+          <div class="kt-lang-pill" role="group" aria-label="Pilihan Bahasa">
+            <button type="button" class="btn btn-sm ${lang === 'my' ? 'btn-primary' : 'btn-outline-secondary'}" data-story-lang="my">BM</button>
+            <button type="button" class="btn btn-sm ${lang === 'en' ? 'btn-primary' : 'btn-outline-secondary'}" data-story-lang="en">EN</button>
+          </div>
+        </div>
+
+        <div class="search-bar">
+          <input
+            type="search"
+            id="story-search-input"
+            class="form-control"
+            placeholder="${isEn ? 'Search title, category, or author...' : 'Cari tajuk, kategori, atau penulis...'}"
+            autocomplete="off"
+          />
+          <span class="badge badge-primary" id="story-result-count">${stories.length} ${isEn ? 'stories' : 'cerita'}</span>
+        </div>
+
+        <div class="grid-3" id="stories-grid-container">
+          ${stories
+            .map(
+              (story, idx) => `
+            <article class="card kt-story-card">
+              <img src="${this.escapeHtml(story.gambar)}" alt="${this.escapeHtml(story.tajuk)}" class="kt-story-thumb" loading="lazy" />
+              <div class="card-body">
+                <span class="mono kt-section-kicker" style="font-size: 0.72rem;">${this.escapeHtml(story.kategori)}</span>
+                <h3 class="card-title">${this.escapeHtml(story.tajuk)}</h3>
+                <p class="card-text">${this.escapeHtml(story.ringkasan)}</p>
+              </div>
+              <div class="card-footer">
+                <span class="mono" style="font-size: 0.72rem;">${this.escapeHtml(story.tarikh)}</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-read-story="${idx}">${isEn ? 'Read' : 'Baca'}</button>
+              </div>
+            </article>
+          `
+            )
+            .join('')}
+        </div>
+      </section>
+
+      <div id="story-modal-backdrop" class="kt-modal-backdrop" hidden>
+        <div class="card kt-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="story-modal-title">
+          <div class="card-header">
+            <span id="story-modal-title" class="card-title" style="margin: 0;">Story</span>
+            <button type="button" id="story-modal-close" class="btn btn-outline-secondary btn-sm">&times;</button>
+          </div>
+          <div class="card-body" id="story-modal-body"></div>
+        </div>
+      </div>
+    `;
+
+    document.title = 'Stories — KaryaTech';
+    this.renderShell(metadata, '/stories', content);
+
+    let visibleStories = stories;
+    const modal = this.root.querySelector<HTMLElement>('#story-modal-backdrop');
+    const modalTitle = this.root.querySelector<HTMLElement>('#story-modal-title');
+    const modalBody = this.root.querySelector<HTMLElement>('#story-modal-body');
+
+    const closeModal = (): void => {
+      if (modal) modal.hidden = true;
+    };
+
+    const bindReadButtons = (): void => {
+      this.root.querySelectorAll<HTMLButtonElement>('[data-read-story]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = visibleStories[Number(btn.dataset.readStory ?? '-1')];
+          if (!item || !modal || !modalTitle || !modalBody) return;
+          modalTitle.textContent = item.tajuk;
+          modalBody.innerHTML = `
+            <img src="${this.escapeHtml(item.gambar)}" alt="${this.escapeHtml(item.tajuk)}" class="kt-story-modal-img" />
+            <p class="mono kt-section-kicker" style="margin-bottom: 0.75rem;">${this.escapeHtml(item.kategori)} &middot; ${this.escapeHtml(item.tarikh)} &middot; ${this.escapeHtml(item.penulis)}</p>
+            <p class="card-text" style="font-weight: 600; margin-bottom: 0.75rem;">${this.escapeHtml(item.ringkasan)}</p>
+            <p class="card-text">${this.escapeHtml(item.kandungan)}</p>
+          `;
+          modal.hidden = false;
+        });
+      });
+    };
+
+    bindReadButtons();
+    this.root.querySelector('#story-modal-close')?.addEventListener('click', closeModal);
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-story-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextLang: RsvpLanguage = btn.dataset.storyLang === 'en' ? 'en' : 'my';
+        this.setLanguage(nextLang);
+        this.renderStories(metadata, loadByLang(nextLang), loadByLang);
+      });
+    });
+
+    const searchInput = this.root.querySelector<HTMLInputElement>('#story-search-input');
+    const gridContainer = this.root.querySelector<HTMLElement>('#stories-grid-container');
+    const countBadge = this.root.querySelector<HTMLElement>('#story-result-count');
+    searchInput?.addEventListener('input', () => {
+      const q = searchInput.value.trim().toLowerCase();
+      visibleStories = !q
+        ? stories
+        : stories.filter((s) =>
+            [s.tajuk, s.kategori, s.penulis, s.ringkasan].join(' ').toLowerCase().includes(q)
+          );
+      if (countBadge) {
+        countBadge.textContent = `${visibleStories.length} ${isEn ? 'stories' : 'cerita'}`;
+      }
+      if (gridContainer) {
+        gridContainer.innerHTML =
+          visibleStories.length > 0
+            ? visibleStories
+                .map(
+                  (story, idx) => `
+                <article class="card kt-story-card">
+                  <img src="${this.escapeHtml(story.gambar)}" alt="${this.escapeHtml(story.tajuk)}" class="kt-story-thumb" loading="lazy" />
+                  <div class="card-body">
+                    <span class="mono kt-section-kicker" style="font-size: 0.72rem;">${this.escapeHtml(story.kategori)}</span>
+                    <h3 class="card-title">${this.escapeHtml(story.tajuk)}</h3>
+                    <p class="card-text">${this.escapeHtml(story.ringkasan)}</p>
+                  </div>
+                  <div class="card-footer">
+                    <span class="mono" style="font-size: 0.72rem;">${this.escapeHtml(story.tarikh)}</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-read-story="${idx}">${isEn ? 'Read' : 'Baca'}</button>
+                  </div>
+                </article>
+              `
+                )
+                .join('')
+            : `<div class="alert alert-info">${isEn ? 'No stories matched your search.' : 'Tiada cerita ditemui.'}</div>`;
+        bindReadButtons();
+      }
+    });
   }
 
   /**
@@ -387,7 +1452,7 @@ export class HomeView {
           </div>
           <div class="btn-group-row">
             <a class="btn btn-primary" href="#/daftar-peserta">Daftar Peserta</a>
-            <a class="btn btn-outline-secondary" href="#/daftar-penonton">Daftar Penonton</a>
+            <a class="btn btn-outline-secondary" href="#/daftar-penonton">Mailing List WhatsApp</a>
           </div>
         </div>
 
@@ -429,16 +1494,34 @@ export class HomeView {
       <section class="section-block">
         <div class="section-heading-row">
           <div>
-            <h1>Borang Pendaftaran Peserta (Pembentang Produk)</h1>
+            <h1>Borang Pendaftaran Peserta / Presenter (Sesi Jan 2027)</h1>
             <p class="page-subtitle">
-              Bentangkan produk software, hardware, IoT, atau IT anda di pentas KaryaTech.
+              Slot presenter Meet &amp; Grill dibahagikan kepada 3 segmen rasmi serta <strong>Slot Khas Developer / Senior Tech</strong>.
+              Misi kami: membudayakan Tech, AI &amp; STEM kepada industri.
             </p>
           </div>
+          <a class="btn btn-outline-secondary btn-sm" href="#/garis-panduan">Rujuk Polisi Segmen</a>
         </div>
 
         <form id="participant-form" class="kt-form card">
           <div class="card-body">
             <div class="kt-form-grid">
+              <label class="kt-field">
+                <span>Segmen Meet &amp; Grill *</span>
+                <select name="segment" required>
+                  <option value="">-- Pilih Segmen --</option>
+                  <option value="Segment A: SME & Startup">Segment A: SME &amp; Startup</option>
+                  <option value="Segment B: Tech & IoT">Segment B: Tech &amp; IoT</option>
+                  <option value="Segment C: Student IPT & Kids">Segment C: Student IPT &amp; Kids</option>
+                </select>
+              </label>
+              <label class="kt-field">
+                <span>Laluan / Tahap Penyertaan *</span>
+                <select name="presenterTrack" required>
+                  <option value="Vibe Coder (Newbie / Komuniti)">Vibe Coder (Newbie / Komuniti)</option>
+                  <option value="Slot Khas Developer / Senior Tech">Slot Khas Developer / Senior Tech</option>
+                </select>
+              </label>
               <label class="kt-field">
                 <span>Nama Penuh *</span>
                 <input type="text" name="fullName" required placeholder="cth: Ahmad Faiz" />
@@ -538,14 +1621,18 @@ export class HomeView {
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         const raw = Object.fromEntries(new FormData(form).entries());
+        const segment = String(raw.segment ?? '').trim();
+        const presenterTrack = String(raw.presenterTrack ?? '').trim();
+        const baseCategory = String(raw.category ?? '').trim();
+        const baseStatus = String(raw.status ?? '').trim();
         const payload: Omit<ParticipantSubmission, 'id' | 'created_at'> = {
           full_name: String(raw.fullName ?? ''),
           email: String(raw.email ?? ''),
           phone: String(raw.phone ?? ''),
           state: String(raw.state ?? ''),
           product_name: String(raw.productName ?? ''),
-          category: String(raw.category ?? ''),
-          status: String(raw.status ?? ''),
+          category: segment ? `${segment} — ${baseCategory}` : baseCategory,
+          status: presenterTrack ? `${presenterTrack} · ${baseStatus}` : baseStatus,
           demo_url: String(raw.demoUrl ?? ''),
           summary: String(raw.summary ?? ''),
           makakami: String(raw.makakami ?? ''),
@@ -555,9 +1642,9 @@ export class HomeView {
         await onSubmit(payload);
         resultBox.hidden = false;
         resultBox.innerHTML = `
-          <strong>Pendaftaran Peserta Disimpan ke Pangkalan Data!</strong>
+          <strong>Pendaftaran Presenter Disimpan ke Pangkalan Data!</strong>
           <p>Terima kasih <strong>${this.escapeHtml(payload.full_name)}</strong>.
-          Produk <strong>${this.escapeHtml(payload.product_name)}</strong> telah direkodkan.</p>
+          Produk <strong>${this.escapeHtml(payload.product_name)}</strong> telah direkodkan di bawah <strong>${this.escapeHtml(segment || baseCategory)}</strong> (${this.escapeHtml(presenterTrack || 'Komuniti')}).</p>
         `;
         form.reset();
       });
@@ -565,7 +1652,8 @@ export class HomeView {
   }
 
   /**
-   * Render Borang 2: Pendaftaran Peminat / Penonton.
+   * Render Borang 2: Mailing List & Notifikasi Event WhatsApp (Wasapla.org).
+   * Route kept as #/daftar-penonton for full backwards compatibility.
    */
   public renderAudienceForm(
     metadata: AppMetadata,
@@ -577,11 +1665,20 @@ export class HomeView {
       <section class="section-block">
         <div class="section-heading-row">
           <div>
-            <h1>Borang Pendaftaran Peminat &amp; Penonton</h1>
+            <span class="kt-section-kicker mono">MAILING LIST // WASAPLA.ORG AUTO BLAST</span>
+            <h1>Daftar Notifikasi Event (WhatsApp Auto Blast)</h1>
             <p class="page-subtitle">
-              Hadiri pentas KaryaTech untuk menyaksikan demo produk tempatan, networking, dan peluang industri.
+              Daftar sekali sahaja untuk menerima pengumuman automatik melalui <strong>WhatsApp (Wasapla.org)</strong>
+              dan e-mel <strong>hanya apabila ada acara KaryaTech baharu</strong> (tiada spam harian).
             </p>
           </div>
+          <a class="btn btn-outline-secondary btn-sm" href="#/events">Lihat Acara Aktif</a>
+        </div>
+
+        <div class="alert alert-info" style="margin-bottom: 1rem;">
+          <strong>Cara Ia Berfungsi:</strong> Nombor WhatsApp anda digunakan khusus untuk penghantaran notifikasi automatik apabila
+          sesi <em>Meet &amp; Grill</em>, bengkel, atau pembukaan slot <em>presenter</em> baharu (cth: <strong>Januari 2027</strong>) diumumkan.
+          Untuk mengesahkan kehadiran ke acara tertentu, sila daftar RSVP di <a href="#/events">halaman Events</a>.
         </div>
 
         <form id="audience-form" class="kt-form card">
@@ -592,41 +1689,43 @@ export class HomeView {
                 <input type="text" name="fullName" required placeholder="cth: Nurul Aina" />
               </label>
               <label class="kt-field">
-                <span>Alamat E-mel *</span>
-                <input type="email" name="email" required placeholder="cth: aina@contoh.my" />
+                <span>No. WhatsApp (Untuk Auto Blast) *</span>
+                <input type="tel" name="phone" required placeholder="cth: 013-9876543" />
               </label>
               <label class="kt-field">
-                <span>No. Telefon (WhatsApp) *</span>
-                <input type="tel" name="phone" required placeholder="cth: 013-9876543" />
+                <span>Alamat E-mel (Mailing List) *</span>
+                <input type="email" name="email" required placeholder="cth: aina@contoh.my" />
               </label>
               <label class="kt-field">
                 <span>Latar Belakang *</span>
                 <select name="background" required>
                   <option value="Peminat Teknologi">Peminat Teknologi</option>
-                  <option value="Developer / Vibe Coder">Developer / Vibe Coder</option>
-                  <option value="Pelajar">Pelajar</option>
-                  <option value="Usahawan">Usahawan</option>
+                  <option value="Developer / Senior Tech">Developer / Senior Tech</option>
+                  <option value="Vibe Coder">Vibe Coder</option>
+                  <option value="Student IPT / Pelajar">Student IPT / Pelajar</option>
+                  <option value="Usahawan / SME">Usahawan / SME</option>
                   <option value="Pelabur / Pemain Industri">Pelabur / Pemain Industri</option>
                 </select>
               </label>
               <label class="kt-field kt-field-full">
-                <span>Tujuan Utama Hadir *</span>
+                <span>Notifikasi Segmen Yang Diminati *</span>
                 <select name="purpose" required>
-                  <option value="Melihat demo produk">Melihat demo produk &amp; perkembangan vibe coder</option>
-                  <option value="Networking">Networking bersama komuniti IT</option>
-                  <option value="Mencari produk untuk dibeli/dilabur">Mencari produk untuk dibeli / dilabur</option>
-                  <option value="Menyumbang kepada Open Source">Menyumbang kepada projek Open Source (MOSC)</option>
+                  <option value="Semua Segmen (A, B & C)">Semua Segmen (A: SME, B: Tech &amp; IoT, C: Student &amp; Kids)</option>
+                  <option value="Segment A: SME & Startup">Segment A: SME &amp; Startup</option>
+                  <option value="Segment B: Tech & IoT">Segment B: Tech &amp; IoT</option>
+                  <option value="Segment C: Student IPT & Kids">Segment C: Student IPT &amp; Kids</option>
+                  <option value="Slot Khas Developer / Senior Tech">Slot Khas Developer / Senior Tech</option>
                 </select>
               </label>
             </div>
 
             <label class="kt-checkbox">
               <input type="checkbox" name="agreeTerms" required />
-              <span>Saya bersetuju menerima makluman acara dan mematuhi <a href="#/garis-panduan">Terma KaryaTech</a>.</span>
+              <span>Saya bersetuju menerima notifikasi acara KaryaTech sahaja melalui WhatsApp (Wasapla.org) / e-mel dan mematuhi <a href="#/garis-panduan">Terma KaryaTech</a>.</span>
             </label>
 
             <div class="btn-group-row">
-              <button type="submit" class="btn btn-primary">Hantar Pendaftaran Penonton</button>
+              <button type="submit" class="btn btn-primary">Sertai Mailing List Notifikasi Event</button>
             </div>
             <div id="audience-form-result" class="kt-form-result" hidden></div>
           </div>
@@ -634,7 +1733,7 @@ export class HomeView {
       </section>
     `;
 
-    document.title = 'Daftar Penonton — KaryaTech';
+    document.title = 'Mailing List & Notifikasi Event WhatsApp — KaryaTech';
     this.renderShell(metadata, '/daftar-penonton', content);
 
     const form = document.querySelector<HTMLFormElement>('#audience-form');
@@ -653,8 +1752,9 @@ export class HomeView {
         await onSubmit(payload);
         resultBox.hidden = false;
         resultBox.innerHTML = `
-          <strong>Pendaftaran Penonton Disimpan ke Pangkalan Data!</strong>
-          <p>Jumpa anda di KaryaTech, <strong>${this.escapeHtml(payload.full_name)}</strong>.</p>
+          <strong>Berjaya Menyertai Mailing List Notifikasi Event!</strong>
+          <p>Terima kasih <strong>${this.escapeHtml(payload.full_name)}</strong>.
+          Anda akan menerima makluman automatik melalui WhatsApp (<strong>${this.escapeHtml(payload.phone)}</strong>) apabila ada acara baharu dibuka.</p>
         `;
         form.reset();
       });
@@ -908,7 +2008,7 @@ export class HomeView {
     switch (activeSection) {
       case 'users':
         pageRoot.innerHTML = pageHeader + this.buildAdminUsersHtml(dbState);
-        this.bindAdminUsersEvents(handlers);
+        this.bindAdminUsersEvents(handlers, dbState);
         break;
       case 'site-info':
         pageRoot.innerHTML = pageHeader + this.buildAdminSiteInfoHtml(dbState);
@@ -923,7 +2023,7 @@ export class HomeView {
         this.bindAdminAdminsEvents(dbState, currentAdmin, handlers);
         break;
       case 'settings':
-        pageRoot.innerHTML = pageHeader + this.buildAdminSettingsHtml(dbState);
+        pageRoot.innerHTML = pageHeader + this.buildAdminSettingsHtml(dbState, handlers);
         this.bindAdminSettingsEvents(handlers);
         break;
       case 'dashboard':
@@ -1229,7 +2329,10 @@ export class HomeView {
     `;
   }
 
-  private buildAdminSettingsHtml(dbState: KaryaTechDatabaseState): string {
+  private buildAdminSettingsHtml(
+    dbState: KaryaTechDatabaseState,
+    handlers: AdminHandlers
+  ): string {
     return `
       <article class="card na-card">
         <div class="card-header">
@@ -1258,6 +2361,42 @@ export class HomeView {
             <button type="button" id="admin-import-vault-btn" class="btn btn-outline-secondary">Pulihkan Dari Fail .sqlite.enc</button>
           </div>
           <div id="admin-vault-status" class="kt-form-result" hidden></div>
+        </div>
+      </article>
+
+      <article class="card na-card">
+        <div class="card-header">
+          <span>Sambungan API RSVP Terus (karyatechmy.github.io/RSVP)</span>
+          <span class="badge badge-success">Direct API &middot; Live</span>
+        </div>
+        <div class="card-body">
+          <p class="card-text" style="margin-bottom: 1rem;">
+            Laman <code>#/events</code> dan ringkasan acara di halaman utama menyambung secara terus ke API awam
+            <code>karyatechmy.github.io/RSVP</code> (<code>?action=apiEvents</code> &amp; <code>?action=apiSpeakers</code>).
+            Untuk menarik eksport penuh berserta senarai kehadiran awam (<code>publicRsvp</code>), simpan <code>RSVP_API_KEY</code> di dalam SQLite terenkripsi di bawah.
+          </p>
+          <div class="kt-form-grid" style="margin-bottom: 0.75rem;">
+            <label class="kt-field">
+              <span>Portal RSVP</span>
+              <input type="url" readonly value="${this.escapeHtml(handlers.rsvpPortalUrl)}" />
+            </label>
+            <label class="kt-field">
+              <span>Endpoint API RSVP Langsung</span>
+              <input type="url" readonly value="${this.escapeHtml(handlers.rsvpApiUrl)}" />
+            </label>
+          </div>
+          <form id="admin-rsvp-api-form" class="kt-form">
+            <label class="kt-field kt-field-full">
+              <span>RSVP API Key Eksport (Pilihan — disimpan terenkripsi dalam <code>integrations</code>)</span>
+              <input type="password" name="rsvp_api_key" value="${this.escapeHtml(handlers.rsvpApiKey)}" placeholder="Masukkan API Key dari papan pemuka Admin RSVP (jika ada)" />
+            </label>
+            <div class="btn-group-row" style="margin-bottom: 1rem;">
+              <button type="submit" class="btn btn-primary">Simpan Kunci API RSVP</button>
+              <button type="button" id="admin-rsvp-test-btn" class="btn btn-outline-secondary">Uji Sambungan Live API</button>
+              <button type="button" id="admin-rsvp-export-btn" class="btn btn-outline-secondary">Tarik Data Penuh (publicRsvp)</button>
+            </div>
+            <div id="admin-rsvp-status" class="kt-form-result" hidden></div>
+          </form>
         </div>
       </article>
 
@@ -1330,6 +2469,57 @@ export class HomeView {
     const vaultStatus = document.querySelector<HTMLElement>('#admin-vault-status');
     const gsheetForm = document.querySelector<HTMLFormElement>('#admin-gsheet-form');
     const gsheetStatus = document.querySelector<HTMLElement>('#admin-gsheet-status');
+    const rsvpForm = document.querySelector<HTMLFormElement>('#admin-rsvp-api-form');
+    const rsvpStatus = document.querySelector<HTMLElement>('#admin-rsvp-status');
+
+    const showRsvpStatus = (msg: string): void => {
+      if (rsvpStatus) {
+        rsvpStatus.hidden = false;
+        rsvpStatus.textContent = msg;
+      }
+    };
+
+    rsvpForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const raw = Object.fromEntries(new FormData(rsvpForm).entries());
+      const key = String(raw.rsvp_api_key ?? '').trim();
+      try {
+        await handlers.onSaveRsvpApiKey(key);
+        showRsvpStatus('Kunci API RSVP berjaya disimpan ke dalam jadual integrations (SQLite terenkripsi)!');
+      } catch (err) {
+        showRsvpStatus(`Gagal menyimpan kunci API RSVP: ${err instanceof Error ? err.message : 'Ralat'}`);
+      }
+    });
+
+    document.querySelector('#admin-rsvp-test-btn')?.addEventListener('click', async () => {
+      showRsvpStatus('Menguji sambungan terus ke API karyatechmy.github.io/RSVP...');
+      try {
+        const res = await handlers.onTestRsvpApi();
+        showRsvpStatus(
+          `Sambungan berjaya (${res.source})! ${res.events.length} acara aktif, ${res.summary.confirmed} hadir, ${res.summary.maybe} mungkin (${res.summary.total} jumlah RSVP).`
+        );
+      } catch (err) {
+        showRsvpStatus(`Ralat sambungan API RSVP: ${err instanceof Error ? err.message : 'Gagal'}`);
+      }
+    });
+
+    document.querySelector('#admin-rsvp-export-btn')?.addEventListener('click', async () => {
+      const keyInput = rsvpForm?.querySelector<HTMLInputElement>('input[name="rsvp_api_key"]');
+      const key = (keyInput?.value ?? '').trim();
+      if (!key) {
+        showRsvpStatus('Sila masukkan RSVP API Key dahulu untuk menggunakan endpoint publicRsvp.');
+        return;
+      }
+      showRsvpStatus('Sedang menarik eksport publicRsvp (acara + senarai kehadiran awam)...');
+      try {
+        const res = await handlers.onFetchPublicRsvpExport(key);
+        showRsvpStatus(
+          `Eksport berjaya! ${res.events.length} acara aktif & ${res.attendees.length} rekod kehadiran awam dikemaskini ke cache.`
+        );
+      } catch (err) {
+        showRsvpStatus(`Ralat publicRsvp: ${err instanceof Error ? err.message : 'Gagal'}`);
+      }
+    });
 
     const showCryptoStatus = (msg: string): void => {
       if (cryptoStatus) {
@@ -1688,7 +2878,7 @@ export class HomeView {
               Peserta Produk (${dbState.participants.length})
             </button>
             <button type="button" class="na-tab-pill" data-user-tab="audience">
-              Penonton (${dbState.audience.length})
+              Mailing List WhatsApp (${dbState.audience.length})
             </button>
           </div>
           <div class="na-search-box">
@@ -1760,13 +2950,22 @@ export class HomeView {
 
       <article class="card na-card" id="na-users-audience-card">
         <div class="card-header">
-          <span>Senarai Pendaftaran Peminat &amp; Penonton</span>
-          <span class="badge badge-primary">${dbState.audience.length} Rekod</span>
+          <span>Mailing List &amp; Notifikasi Event WhatsApp (Wasapla.org)</span>
+          <div class="btn-group-row">
+            <span class="badge badge-primary">${dbState.audience.length} Rekod</span>
+            ${
+              dbState.audience.length > 0
+                ? `<button type="button" id="admin-copy-wasapla-btn" class="btn btn-outline-secondary btn-sm">Salin No. WhatsApp</button>
+                   <button type="button" id="admin-export-wasapla-csv-btn" class="btn btn-primary btn-sm">Eksport CSV Wasapla</button>`
+                : ''
+            }
+          </div>
         </div>
         <div class="card-body">
+          <div id="admin-wasapla-status" class="kt-form-result" hidden style="margin-bottom: 0.75rem;"></div>
           ${
             dbState.audience.length === 0
-              ? '<p class="card-text">Belum ada pendaftaran penonton buat masa ini.</p>'
+              ? '<p class="card-text">Belum ada pendaftaran mailing list buat masa ini.</p>'
               : `
             <div class="kt-table-wrap">
               <table class="kt-table" id="na-audience-table">
@@ -1774,7 +2973,7 @@ export class HomeView {
                   <tr>
                     <th>Nama &amp; Kontak</th>
                     <th>Latar Belakang</th>
-                    <th>Tujuan Hadir</th>
+                    <th>Segmen Minat</th>
                     <th>Tarikh</th>
                     <th>Tindakan</th>
                   </tr>
@@ -1808,7 +3007,65 @@ export class HomeView {
     `;
   }
 
-  private bindAdminUsersEvents(handlers: AdminHandlers): void {
+  private bindAdminUsersEvents(
+    handlers: AdminHandlers,
+    dbState?: KaryaTechDatabaseState
+  ): void {
+    const normalizeMyPhone = (raw: string): string => {
+      const digits = raw.replace(/\D/g, '');
+      if (digits.startsWith('60')) return digits;
+      if (digits.startsWith('0')) return `60${digits.slice(1)}`;
+      return digits;
+    };
+
+    const wasaplaStatus = document.querySelector<HTMLElement>('#admin-wasapla-status');
+    document.querySelector('#admin-copy-wasapla-btn')?.addEventListener('click', async () => {
+      const phones = (dbState?.audience ?? [])
+        .map((a) => normalizeMyPhone(a.phone))
+        .filter((p) => p.length >= 10);
+      const unique = Array.from(new Set(phones));
+      try {
+        await navigator.clipboard.writeText(unique.join('\n'));
+        if (wasaplaStatus) {
+          wasaplaStatus.hidden = false;
+          wasaplaStatus.textContent = `${unique.length} nombor WhatsApp (format 60...) disalin ke papan keratan untuk Wasapla.org.`;
+        }
+      } catch {
+        if (wasaplaStatus) {
+          wasaplaStatus.hidden = false;
+          wasaplaStatus.textContent = `Gagal menyalin automatik. Sila gunakan butang Eksport CSV Wasapla (${unique.length} nombor).`;
+        }
+      }
+    });
+
+    document.querySelector('#admin-export-wasapla-csv-btn')?.addEventListener('click', () => {
+      const csvCell = (val: string): string => {
+        const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      const rows = (dbState?.audience ?? []).map((a) => [
+        csvCell(a.full_name),
+        csvCell(normalizeMyPhone(a.phone)),
+        csvCell(a.email),
+        csvCell(a.background),
+        csvCell(a.purpose),
+        csvCell(a.created_at),
+      ]);
+      const csv = ['name,phone,email,background,segment_interest,created_at', ...rows.map((r) => r.join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'karyatech-wasapla-mailing-list.csv';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      if (wasaplaStatus) {
+        wasaplaStatus.hidden = false;
+        wasaplaStatus.textContent = `${rows.length} rekod mailing list dieksport ke karyatech-wasapla-mailing-list.csv.`;
+      }
+    });
     document.querySelectorAll<HTMLButtonElement>('.kt-del-participant').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = Number(btn.dataset.id);
@@ -2314,7 +3571,7 @@ export class HomeView {
                   id="crypto-plaintext"
                   class="form-control"
                   type="text"
-                  value="KaryaTech 2027 Sample Payload"
+                  value="KaryaTech Sample Payload"
                   required
                 />
               </div>
@@ -2498,20 +3755,25 @@ export class HomeView {
 
         <nav class="bottom-nav-bar" aria-label="Bottom navigation">
           <ul class="bottom-nav-list">
-            ${NAV_ITEMS.map(
-              (item) => `
-              <li>
+            ${['/','/events','/daftar-peserta','/stories','/garis-panduan']
+              .map((routePath) => NAV_ITEMS.find((n) => n.path === routePath))
+              .filter((item): item is NavItemConfig => Boolean(item))
+              .map((item) => {
+                const isCenter = item.path === '/daftar-peserta';
+                return `
+              <li class="${isCenter ? 'bottom-nav-item-center' : ''}">
                 <a
-                  class="bottom-nav-link"
+                  class="bottom-nav-link ${isCenter ? 'bottom-nav-link-center' : ''}"
                   data-route="${this.escapeHtml(item.path)}"
                   href="#${item.path}"
                 >
-                  ${item.iconSvg}
+                  <span class="bottom-nav-icon-wrap">${item.iconSvg}</span>
                   <span class="bottom-nav-label">${this.escapeHtml(item.shortLabel)}</span>
                 </a>
               </li>
-            `
-            ).join('')}
+            `;
+              })
+              .join('')}
           </ul>
         </nav>
       `;
@@ -2533,10 +3795,10 @@ export class HomeView {
     if (brandName) brandName.textContent = metadata.appName;
     if (brandVersion) brandVersion.textContent = metadata.version;
     if (footerBrand) {
-      footerBrand.textContent = `${metadata.appName} ${metadata.version} · Static Serverless MVC`;
+      footerBrand.textContent = `${metadata.appName} ${metadata.version} · Laravel-Git MVC`;
     }
     if (footerMeta) {
-      footerMeta.textContent = `Data Mode: ${metadata.dataMode} · Zero Hardcoded Secrets`;
+      footerMeta.textContent = `Direct API: karyatechmy.github.io/RSVP · Data Mode: ${metadata.dataMode}`;
     }
 
     const links = this.root.querySelectorAll<HTMLAnchorElement>(

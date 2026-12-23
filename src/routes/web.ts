@@ -9,6 +9,11 @@ export function registerWebRoutes(
   controller: HomeController
 ): void {
   router.get('/', () => controller.index());
+  router.get('/events', () => controller.events());
+  router.get('/events/:id', ({ params }) =>
+    controller.showEvent(params.id ?? '')
+  );
+  router.get('/stories', () => controller.stories());
   router.get('/garis-panduan', () => controller.guidelines());
   router.get('/daftar-peserta', () => controller.participantForm());
   router.get('/daftar-penonton', () => controller.audienceForm());

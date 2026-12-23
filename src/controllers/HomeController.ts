@@ -5,33 +5,44 @@ import {
   type GuidelineItem,
   type KaryaTechDatabaseState,
   type ParticipantSubmission,
+  type RsvpLanguage,
   type SiteInfo,
 } from '../models/RecordModel';
+import { RsvpApiService } from '../services/RsvpApiService';
 import {
   SqliteService,
 } from '../services/SqliteService';
+import { StoryService } from '../services/StoryService';
 import { HomeView, type AdminSection } from '../views/HomeView';
 
 /**
- * Primary application controller coordinating SqliteService data and HomeView templates.
+ * Primary application controller coordinating SqliteService, RsvpApiService,
+ * StoryService, and HomeView templates.
  */
 export class HomeController {
   private readonly sqliteService: SqliteService;
   private readonly encryptionService: EncryptionService;
+  private readonly rsvpApiService: RsvpApiService;
+  private readonly storyService: StoryService;
   private readonly view: HomeView;
 
   constructor(
     sqliteService: SqliteService,
     encryptionService: EncryptionService,
-    view: HomeView
+    view: HomeView,
+    rsvpApiService: RsvpApiService = new RsvpApiService(),
+    storyService: StoryService = new StoryService()
   ) {
     this.sqliteService = sqliteService;
     this.encryptionService = encryptionService;
     this.view = view;
+    this.rsvpApiService = rsvpApiService;
+    this.storyService = storyService;
   }
 
   /**
-   * Render the KaryaTech landing page.
+   * Render the KaryaTech Vibe-to-Value Pipeline landing page.
+   * Immediately renders with cached RSVP events and refreshes live from the RSVP API.
    */
   public async index(): Promise<void> {
     const [metadata, records, siteInfo] = await Promise.all([
@@ -39,7 +50,91 @@ export class HomeController {
       this.sqliteService.getAllRecords(),
       this.sqliteService.getSiteInfo(),
     ]);
-    this.view.renderLanding(metadata, records, siteInfo);
+    const cachedRsvp = this.rsvpApiService.getCachedSnapshot();
+    this.view.renderLanding(
+      metadata,
+      records,
+      siteInfo,
+      cachedRsvp,
+      this.rsvpApiService.portalUrl
+    );
+
+    const liveRsvp = await this.rsvpApiService.getEvents({ limit: 4 });
+    if (window.location.hash === '' || window.location.hash === '#/' || window.location.hash === '#') {
+      this.view.updateLandingRsvpEvents(liveRsvp, this.rsvpApiService.portalUrl);
+    }
+  }
+
+  /**
+   * Render the live Events directory connected directly to karyatechmy.github.io/RSVP API.
+   */
+  public async events(): Promise<void> {
+    const metadata = await this.sqliteService.getMetadata();
+    const cached = this.rsvpApiService.getCachedSnapshot();
+
+    const loadAndRender = async (forceRefresh: boolean): Promise<void> => {
+      const response = await this.rsvpApiService.getEvents({ forceRefresh });
+      this.view.renderEvents(metadata, response, {
+        portalUrl: this.rsvpApiService.portalUrl,
+        apiUrl: this.rsvpApiService.apiUrl,
+        onRefresh: () => loadAndRender(true),
+      });
+    };
+
+    this.view.renderEvents(
+      metadata,
+      cached ?? {
+        ok: true,
+        source: 'empty',
+        fetched_at: '',
+        summary: { total: 0, confirmed: 0, maybe: 0, not_going: 0 },
+        events: [],
+        attendees: [],
+      },
+      {
+        portalUrl: this.rsvpApiService.portalUrl,
+        apiUrl: this.rsvpApiService.apiUrl,
+        isLoading: !cached,
+        onRefresh: () => loadAndRender(true),
+      }
+    );
+
+    const live = await this.rsvpApiService.getEvents();
+    if (window.location.hash.startsWith('#/events') && !window.location.hash.startsWith('#/events/')) {
+      this.view.renderEvents(metadata, live, {
+        portalUrl: this.rsvpApiService.portalUrl,
+        apiUrl: this.rsvpApiService.apiUrl,
+        onRefresh: () => loadAndRender(true),
+      });
+    }
+  }
+
+  /**
+   * Render a single live event detail page fetched from the RSVP API.
+   */
+  public async showEvent(eventId: string): Promise<void> {
+    const [metadata, event] = await Promise.all([
+      this.sqliteService.getMetadata(),
+      this.rsvpApiService.getEventById(eventId),
+    ]);
+    this.view.renderEventDetail(
+      metadata,
+      event,
+      eventId,
+      this.rsvpApiService.portalUrl
+    );
+  }
+
+  /**
+   * Render the Stories & Case Studies page synced from karyatechmy.github.io.
+   */
+  public async stories(): Promise<void> {
+    const metadata = await this.sqliteService.getMetadata();
+    const savedLang: RsvpLanguage = this.view.getLanguage();
+    const items = this.storyService.getStories(savedLang);
+    this.view.renderStories(metadata, items, (lang) =>
+      this.storyService.getStories(lang)
+    );
   }
 
   /**
@@ -125,12 +220,27 @@ export class HomeController {
       return;
     }
 
-    const dbState = await this.sqliteService.getDatabaseState();
+    const [dbState, rsvpApiKey] = await Promise.all([
+      this.sqliteService.getDatabaseState(),
+      this.sqliteService.getRsvpApiKey(),
+    ]);
 
     this.view.renderAdmin(metadata, dbState, currentAdmin, activeSection, {
+      rsvpPortalUrl: this.rsvpApiService.portalUrl,
+      rsvpApiUrl: this.rsvpApiService.apiUrl,
+      rsvpApiKey,
       onLogout: () => {
         this.sqliteService.lockVault();
         void this.admin('dashboard');
+      },
+      onTestRsvpApi: async () => {
+        return this.rsvpApiService.getEvents({ forceRefresh: true });
+      },
+      onSaveRsvpApiKey: async (apiKey: string) => {
+        await this.sqliteService.saveRsvpApiKey(apiKey);
+      },
+      onFetchPublicRsvpExport: async (apiKey: string) => {
+        return this.rsvpApiService.fetchPublicRsvpExport(apiKey);
       },
       onSaveSiteInfo: async (info: SiteInfo) => {
         await this.sqliteService.updateSiteInfo(info);

@@ -1,38 +1,54 @@
 {
   "siteInfo": {
-    "hero_kicker": "Pentas Vibe Coder Malaysia · Software · Hardware · IoT",
-    "hero_title": "KaryaTech Malaysia",
-    "hero_lead": "Platform dan pentas rasmi untuk pembina dan vibe coder Malaysia mempersembahkan produk sebenar — daripada aplikasi web, AI, peranti IoT hingga inovasi IT — di hadapan komuniti, rakan strategik, dan pemain industri.",
-    "event_date": "Akan Diumumkan (2026)",
-    "event_venue": "Kuala Lumpur / Hibrid",
-    "makakami_desc": "Wakil MakaKami (makakami.com.my) akan menilai dan menyenaraikan produk software tempatan yang berpotensi ke dalam direktori MakaKami untuk pendedahan pasaran yang lebih luas.",
-    "mosc_desc": "Wakil Malaysian Open Source Club (MOSC) membantu memastikan kategori lesen sumber terbuka yang tepat (MIT, Apache 2.0, GPL) serta membuka ruang sumbangan daripada komuniti pembangun.",
-    "jerung_desc": "Barisan pelabur, pemilik syarikat, dan pemain industri hadir untuk melihat demo secara langsung dan berpeluang membeli, melabur, atau mengambil alih produk anda."
+    "hero_kicker": "KARYATECH // MOSC TECHNICAL GOVERNANCE",
+    "hero_title": "Dari Vibe Coding ke Aset Industri & Geran R&D.",
+    "hero_lead": "KaryaTech membudayakan Tech, AI & STEM kepada industri—menstrukturkan projek komuniti melalui rangka kerja 4 Fasa berdisiplin daripada prototaip pantas kepada aset industri (M&A) atau geran pra-pengkomersialan universiti & kerajaan.",
+    "event_date": "Live API — karyatechmy.github.io/RSVP",
+    "event_venue": "Malaysia / Hibrid",
+    "makakami_desc": "Wakil MakaKami (makakami.com.my) menilai dan menyenaraikan produk software tempatan yang berpotensi ke dalam direktori MakaKami untuk pendedahan pasaran serta pemadanan perolehan industri (Trek A).",
+    "mosc_desc": "Panel teknikal Malaysian Open Source Club (MOSC) menyediakan boilerplate sumber terbuka, audit keselamatan kod, dan semakan lesen (MIT, Apache 2.0, GPL) untuk melepasi saringan gatekeeping IP sebelum Fasa 3.",
+    "jerung_desc": "Barisan CTO, pasukan perolehan korporat, agensi geran (CRADLE, MDEC, MOSTI), dan Principal Investigator (PI) universiti meninjau kohort Demo Day Tertutup untuk M&A, pelesenan white-label, atau geran TRL 6–7."
   },
   "guidelines": [
     {
       "id": 1,
-      "badge": "Vibe Coder",
-      "title": "Kriteria Produk & Demo Pentas",
-      "summary": "Terbuka kepada produk Software, Hardware, IoT, atau projek IT yang berfungsi (MVP/Prototaip). Penggunaan AI / vibe coding dialu-alukan, namun pembina wajib memahami cara produk beroperasi. Demo langsung (5 minit + 3 minit soal jawab) diutamakan berbanding slaid semata-mata.",
+      "badge": "KRITERIA 01",
+      "title": "Penyelesaian Masalah Sebenar",
+      "summary": "Bukan sekadar pembungkus API (API wrapper) biasa, tetapi menyelesaikan masalah operasi, produktiviti, atau kos yang ketara dalam industri atau komuniti.",
       "sort_order": 1,
-      "updated_at": "2026-12-10 17:05:22"
+      "updated_at": "2026-12-23 00:00:00"
     },
     {
       "id": 2,
-      "badge": "MakaKami & MOSC",
-      "title": "Penyenaraian Produk & Lesen Open Source",
-      "summary": "MakaKami: Produk software yang memenuhi piawaian asas boleh disenaraikan di makakami.com.my. MOSC: Projek yang ingin dibuka sebagai Open Source akan dibantu oleh wakil MOSC untuk pemilihan lesen (MIT, Apache 2.0, GPLv3) dan aliran sumbangan komuniti.",
+      "badge": "KRITERIA 02",
+      "title": "Kejelasan Hak Milik (IP & Lesen MOSC)",
+      "summary": "Kod yang dijana AI telah disemak dan mematuhi lesen sumber terbuka yang ditetapkan oleh MOSC (MIT / Apache 2.0) tanpa melanggar hak cipta pihak ketiga. 100% hak milik intelek kekal milik pembina sehingga perjanjian rasmi dimeterai.",
       "sort_order": 2,
-      "updated_at": "2026-12-10 17:05:22"
+      "updated_at": "2026-12-23 00:00:00"
     },
     {
       "id": 3,
-      "badge": "Terma & IP",
-      "title": "Hak Milik Intelek & Rundingan Jerung",
-      "summary": "100% hak milik intelek (IP) kekal milik peserta. KaryaTech bertindak sebagai pemudah cara antara peserta dan Jerung/pelabur. Produk mestilah selamat, mematuhi undang-undang Malaysia, dan tidak mengandungi perisian hasad.",
+      "badge": "KRITERIA 03",
+      "title": "Bukti Konsep Fizikal / Digital",
+      "summary": "Berfungsi secara end-to-end semasa sesi demo langsung (live demo), bukan sekadar slaid pembentangan atau reka bentuk UI (mockup). Produk mestilah selamat dan mematuhi undang-undang Malaysia.",
       "sort_order": 3,
-      "updated_at": "2026-12-10 17:05:22"
+      "updated_at": "2026-12-23 00:00:00"
+    },
+    {
+      "id": 4,
+      "badge": "POLISI SEGMEN",
+      "title": "Segmentasi Rasmi Meet & Grill (Segmen A, B & C)",
+      "summary": "Misi asas KaryaTech ialah membudayakan Tech, AI & STEM kepada industri. Sesi Meet & Grill dibahagikan kepada 3 segmen rasmi: Segment A (SME & Startup — solusi bisnes, SaaS & automasi operasi), Segment B (Tech & IoT — perkakasan, sistem terbenam, kejuruteraan & AI teknikal), dan Segment C (Student IPT & Kids — projek pelajar universiti, politeknik & sekolah). Penilaian Segment C memfokuskan pembelajaran dan kreativiti, berasingan daripada segmen komersial & teknikal.",
+      "sort_order": 4,
+      "updated_at": "2026-12-23 00:00:00"
+    },
+    {
+      "id": 5,
+      "badge": "SLOT DEVELOPER",
+      "title": "Polisi Slot Khas Developer & Senior Tech",
+      "summary": "Atas permintaan komuniti Senior Tech, pentas Meet & Grill kini membuka Slot Khas Developer dan tidak terhad kepada newbie vibe coder sahaja. Pembangun berpengalaman dialu-alukan membentangkan seni bina sistem, deep dive teknikal, atau projek open source dalam Segment A atau B. Slot presenter sesi Januari 2027 akan dibuka mengikut kapasiti ruang dan tarikh rasmi yang diumumkan.",
+      "sort_order": 5,
+      "updated_at": "2026-12-23 00:00:00"
     }
   ]
 }

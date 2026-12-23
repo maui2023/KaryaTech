@@ -42,6 +42,9 @@ jobs:
       - name: Typecheck & build Vite app
         env:
           VITE_GOOGLE_SHEETS_WEBAPP_URL: ${{ vars.VITE_GOOGLE_SHEETS_WEBAPP_URL }}
+          VITE_RSVP_API_URL: ${{ vars.VITE_RSVP_API_URL }}
+          VITE_RSVP_PORTAL_URL: ${{ vars.VITE_RSVP_PORTAL_URL }}
+          VITE_RSVP_PUBLIC_JSON_URL: ${{ vars.VITE_RSVP_PUBLIC_JSON_URL }}
         run: npm run build
 
       - name: Verify no plaintext SQLite files in dist

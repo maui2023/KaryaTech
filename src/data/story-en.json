@@ -1,0 +1,42 @@
+[
+  {
+    "id": "story-04",
+    "kategori": "ANNOUNCEMENT // MEET & GRILL JAN 2027",
+    "tajuk": "New Meet & Grill Direction: 3 Segments (A/B/C) & Dedicated Developer Slot",
+    "tarikh": "23 December 2026",
+    "penulis": "KaryaTech Community Management",
+    "gambar": "assets/img/logo-with-text.jpg",
+    "ringkasan": "Upcoming sessions expand into Segment A (SME & Startup), Segment B (Tech & IoT), Segment C (Student IPT & Kids), and a dedicated Senior Developer slot.",
+    "kandungan": "Our core mission is clear: embedding Tech, AI & STEM culture across the industry. For the upcoming Meet & Grill Komuniti Vibe Coder Malaysia (presenter slots targeted to open January 2027), presentations are organized into three official segments—Segment A (SME & Startup), Segment B (Tech & IoT), and Segment C (Student IPT & Kids). Following requests from Senior Tech practitioners, we now welcome a dedicated Developer slot—no longer limited to newbie vibe coders. Bigger slots, bigger audience, and hopefully a bigger space! Join the WhatsApp notification mailing list (Wasapla.org) to receive automatic alerts whenever a new event opens."
+  },
+  {
+    "id": "story-01",
+    "kategori": "PHASE 1 → 4 // SUCCESS STORY",
+    "tajuk": "How an IoT Vibe Coding Prototype Reached Industry Demo Day",
+    "tarikh": "10 December 2026",
+    "penulis": "KaryaTech Editorial Team",
+    "gambar": "assets/img/logo-with-text.jpg",
+    "ringkasan": "From a weekend ESP32 build-a-thon to a factory energy monitoring system that passed MOSC security hardening.",
+    "kandungan": "This project started as an MVP v0.1 in Phase 1 (Vibe Sprint). After completing Phase 2 (Tech Hardening)—where BOM cost was reduced by 32% and the codebase was verified under Apache 2.0—the builders delivered a live end-to-end demo to two manufacturing CTOs at the Track A Closed Demo Day."
+  },
+  {
+    "id": "story-02",
+    "kategori": "MOSC GOVERNANCE // IP & LICENSE",
+    "tajuk": "Why Architecture & License Audits Unlock Funder Confidence",
+    "tarikh": "12 December 2026",
+    "penulis": "MOSC Technical Panel",
+    "gambar": "assets/img/logo-with-guide.jpg",
+    "ringkasan": "Industry buyers do not acquire fragile code; they invest in clean, secure, and scalable IP assets.",
+    "kandungan": "A common blocker for AI-assisted projects is unclear ownership and conflicting dependency licenses. Through KaryaTech's 3 Gatekeeping Criteria, every project is vetted early so M&A negotiations, white-label licensing, or university grant applications move smoothly."
+  },
+  {
+    "id": "story-03",
+    "kategori": "TRACK B // UNIVERSITY & GRANTS",
+    "tajuk": "Bridging Community Hardware Innovation to TRL 6–7 Labs",
+    "tarikh": "24 November 2026",
+    "penulis": "KaryaTech R&D Partners",
+    "gambar": "assets/img/logo.png",
+    "ringkasan": "Principal Investigator (PI) matching unlocks SIRIM testing, PCB fabrication facilities, and pre-commercialization grants.",
+    "kandungan": "For deep-tech projects such as smart agriculture and medical devices, Track B enables community builders to partner with local university researchers to advance technology readiness from TRL 3–4 to TRL 6–7."
+  }
+]

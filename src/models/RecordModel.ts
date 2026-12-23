@@ -170,3 +170,84 @@ export interface KaryaTechDatabaseState {
   admins: AdminUser[];
   integrations: GoogleSheetIntegration;
 }
+
+export type RsvpLanguage = 'my' | 'en';
+
+export interface RsvpCounts {
+  going: number;
+  maybe: number;
+  notGoing: number;
+  total: number;
+}
+
+export interface RsvpSpeaker {
+  speaker_id: string;
+  name: string;
+  title: string;
+  bio: string;
+  image_url: string;
+  speaker_type: string;
+  presentation_title: string;
+  presentation_description: string;
+  presentation_slide_url: string;
+  presentation_video_url: string;
+  poster_url: string;
+}
+
+export interface RsvpEventItem {
+  event_id: string;
+  event_name: string;
+  event_date: string;
+  event_end_date: string;
+  event_time: string;
+  event_end_time: string;
+  location: string;
+  maps_url: string;
+  description: string;
+  auth_mode: string;
+  max_capacity: number;
+  status: string;
+  image_url: string;
+  link_rsvp: string;
+  speakers: RsvpSpeaker[];
+  counts: RsvpCounts;
+  media_override_url?: string;
+}
+
+export interface RsvpPublicAttendee {
+  event_id: string;
+  attendee_name: string;
+  organization: string;
+  rsvp_status: string;
+  updated_at: string;
+}
+
+export interface RsvpSummary {
+  total: number;
+  confirmed: number;
+  maybe: number;
+  not_going: number;
+}
+
+export type RsvpDataSource = 'live-api' | 'public-json' | 'cache' | 'empty';
+
+export interface RsvpEventsResponse {
+  ok: boolean;
+  source: RsvpDataSource;
+  fetched_at: string;
+  summary: RsvpSummary;
+  events: RsvpEventItem[];
+  attendees: RsvpPublicAttendee[];
+  error?: string;
+}
+
+export interface StoryItem {
+  id: string;
+  kategori: string;
+  tajuk: string;
+  tarikh: string;
+  penulis: string;
+  gambar: string;
+  ringkasan: string;
+  kandungan: string;
+}

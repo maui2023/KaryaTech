@@ -213,14 +213,16 @@ export class SqliteService {
   constructor(encryptionService: EncryptionService = new EncryptionService()) {
     this.encryptionService = encryptionService;
     this.appName = import.meta.env.VITE_APP_NAME?.trim() || 'KaryaTech';
-    this.version = import.meta.env.VITE_APP_VERSION?.trim() || '2026';
+    const currentYear = String(new Date().getFullYear());
+    const envVersion = import.meta.env.VITE_APP_VERSION?.trim();
+    this.version = envVersion && !/^\d{4}$/.test(envVersion) ? envVersion : currentYear;
     this.dataMode = this.resolveDataMode(import.meta.env.VITE_DATA_MODE);
     this.mobileNavMode = this.resolveMobileNavMode(
       import.meta.env.VITE_MOBILE_NAV_MODE
     );
     this.tagline =
       import.meta.env.VITE_APP_TAGLINE?.trim() ||
-      'Pentas Vibe Coder Malaysia — Software, Hardware, IoT & IT';
+      'Vibe-to-Value Pipeline — R&D & Komersialisasi Industri';
 
     // Scrub any legacy plaintext DB cache from earlier versions
     try {
@@ -691,6 +693,34 @@ export class SqliteService {
   public async getGoogleSheetIntegration(): Promise<GoogleSheetIntegration> {
     const db = this.requireUnlockedDb();
     return this.readIntegrationsFromDb(db);
+  }
+
+  public async getRsvpApiKey(): Promise<string> {
+    const db = this.requireUnlockedDb();
+    try {
+      const stmt = db.prepare('SELECT value FROM integrations WHERE key = ? LIMIT 1');
+      stmt.bind(['rsvp_api_key']);
+      let val = '';
+      if (stmt.step()) {
+        const row = stmt.getAsObject();
+        val = String(row.value ?? '');
+      }
+      stmt.free();
+      return val;
+    } catch {
+      return '';
+    }
+  }
+
+  public async saveRsvpApiKey(apiKey: string): Promise<void> {
+    const db = this.requireUnlockedDb();
+    const now = this.nowStamp();
+    const stmt = db.prepare(
+      'INSERT OR REPLACE INTO integrations (key, value, updated_at) VALUES (?, ?, ?)'
+    );
+    stmt.run(['rsvp_api_key', apiKey.trim(), now]);
+    stmt.free();
+    await this.persistEncryptedVault();
   }
 
   public async saveGoogleSheetIntegration(
