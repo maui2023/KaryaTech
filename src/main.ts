@@ -3,6 +3,7 @@ import { EncryptionService } from './core/EncryptionService';
 import { Router } from './core/Router';
 import { HomeController } from './controllers/HomeController';
 import { registerWebRoutes } from './routes/web';
+import { PwaInstallService } from './services/PwaInstallService';
 import { RsvpApiService } from './services/RsvpApiService';
 import { SqliteService } from './services/SqliteService';
 import { StoryService } from './services/StoryService';
@@ -35,7 +36,8 @@ function bootstrap(): void {
   const sqliteService = new SqliteService(encryptionService);
   const rsvpApiService = new RsvpApiService();
   const storyService = new StoryService();
-  const homeView = new HomeView(root);
+  const pwaInstallService = new PwaInstallService();
+  const homeView = new HomeView(root, pwaInstallService);
   const homeController = new HomeController(
     sqliteService,
     encryptionService,
@@ -44,6 +46,7 @@ function bootstrap(): void {
     storyService
   );
 
+  pwaInstallService.init();
   registerWebRoutes(router, homeController);
   router.start();
   registerServiceWorker();

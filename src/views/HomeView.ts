@@ -17,6 +17,7 @@ import {
   type SiteInfo,
   type StoryItem,
 } from '../models/RecordModel';
+import { type PwaInstallService } from '../services/PwaInstallService';
 import {
   type AdminUnlockResult,
   type VaultAvailability,
@@ -418,6 +419,8 @@ const ADMIN_NAV_ITEMS: readonly AdminNavItemConfig[] = [
  */
 export class HomeView {
   private readonly root: HTMLElement;
+  private readonly pwaInstallService: PwaInstallService | null;
+  private pwaUnsubscribe: (() => void) | null = null;
   private isMobileNavOpen = false;
   private isAdminSidebarCollapsed = false;
   private isAdminMobileSidebarOpen = false;
@@ -425,8 +428,9 @@ export class HomeView {
   private shellMounted = false;
   private globalListenersAttached = false;
 
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, pwaInstallService: PwaInstallService | null = null) {
     this.root = root;
+    this.pwaInstallService = pwaInstallService;
     this.applyTheme(this.readSavedTheme(), false);
   }
 
@@ -3743,6 +3747,21 @@ export class HomeView {
         </header>
 
         <main class="site-main">
+          <div class="container">
+            <div id="pwa-install-banner" class="pwa-banner" hidden role="region" aria-label="Pasang aplikasi KaryaTech">
+              <div class="pwa-banner-info">
+                <img src="${brandLogoUrl}" alt="" width="36" height="36" class="pwa-banner-icon" />
+                <div>
+                  <strong>Pasang KaryaTech sebagai Aplikasi</strong>
+                  <span id="pwa-banner-desc">Akses pantas dari skrin utama telefon &amp; sokongan luar talian.</span>
+                </div>
+              </div>
+              <div class="pwa-banner-actions">
+                <button type="button" id="pwa-banner-install-btn" class="btn btn-primary btn-sm">Pasang App</button>
+                <button type="button" id="pwa-banner-dismiss-btn" class="btn btn-outline-secondary btn-sm" aria-label="Tutup">&times;</button>
+              </div>
+            </div>
+          </div>
           <div class="container" id="page-content"></div>
         </main>
 
@@ -3828,6 +3847,8 @@ export class HomeView {
       });
     }
 
+    this.bindPwaInstallUi();
+
     const toggler = this.root.querySelector<HTMLButtonElement>('#nav-toggler');
     if (toggler) {
       toggler.addEventListener('click', () => {
@@ -3868,6 +3889,40 @@ export class HomeView {
         }
       });
     }
+  }
+
+  private bindPwaInstallUi(): void {
+    const pwa = this.pwaInstallService;
+    if (!pwa) return;
+
+    const banner = this.root.querySelector<HTMLElement>('#pwa-install-banner');
+    const bannerDesc = this.root.querySelector<HTMLElement>('#pwa-banner-desc');
+    const bannerInstallBtn = this.root.querySelector<HTMLButtonElement>('#pwa-banner-install-btn');
+    const bannerDismissBtn = this.root.querySelector<HTMLButtonElement>('#pwa-banner-dismiss-btn');
+
+    bannerInstallBtn?.addEventListener('click', () => {
+      void pwa.triggerInstall();
+    });
+
+    bannerDismissBtn?.addEventListener('click', () => {
+      pwa.dismissBanner();
+    });
+
+    if (this.pwaUnsubscribe) {
+      this.pwaUnsubscribe();
+      this.pwaUnsubscribe = null;
+    }
+
+    this.pwaUnsubscribe = pwa.subscribe((state) => {
+      if (banner) {
+        // Show banner only when the browser provides a direct native install prompt (no guide modal)
+        banner.hidden = state.isInstalled || state.bannerDismissed || !state.canPrompt;
+      }
+      if (bannerDesc) {
+        bannerDesc.textContent =
+          'Klik Pasang App untuk tambah KaryaTech terus ke skrin utama.';
+      }
+    });
   }
 
   private setMobileNavOpen(open: boolean): void {

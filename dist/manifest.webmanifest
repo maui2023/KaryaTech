@@ -1,14 +1,17 @@
 {
   "id": "./",
-  "name": "KaryaTech",
+  "name": "KaryaTech Community",
   "short_name": "KaryaTech",
-  "description": "KaryaTech — Pentas Vibe Coder Malaysia dengan seni bina TypeScript statik & pangkalan data SQLite3 terenkripsi.",
+  "description": "KaryaTech Community — Vibe-to-Value Pipeline, acara RSVP langsung, Stories dan pendaftaran Meet & Grill.",
+  "lang": "ms",
+  "categories": ["technology", "business", "education"],
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "any",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
   "background_color": "#ffffff",
-  "theme_color": "#f8f9fa",
+  "theme_color": "#003399",
   "icons": [
     {
       "src": "./icons/icon-192.png",
@@ -27,6 +30,32 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Acara RSVP Langsung",
+      "short_name": "Events",
+      "url": "./#/events",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Daftar Presenter",
+      "short_name": "Peserta",
+      "url": "./#/daftar-peserta",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Stories & Pengumuman",
+      "short_name": "Stories",
+      "url": "./#/stories",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Mailing List WhatsApp",
+      "short_name": "Notifikasi",
+      "url": "./#/daftar-penonton",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
